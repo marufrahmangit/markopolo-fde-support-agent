@@ -59,6 +59,9 @@ CREATE TABLE IF NOT EXISTS events (
     reply jsonb,
     PRIMARY KEY (tenant, event_id)
 );
+ALTER TABLE events ADD COLUMN IF NOT EXISTS decided_at timestamptz;
+CREATE INDEX IF NOT EXISTS events_conversation ON events (tenant, from_phone, seq);
+CREATE INDEX IF NOT EXISTS events_processing ON events (decided_at) WHERE state = 'processing';
 
 CREATE TABLE IF NOT EXISTS conversations (
     tenant text NOT NULL,
@@ -83,12 +86,14 @@ CREATE TABLE IF NOT EXISTS actions (
     provider_refund_id text,
     attempts int NOT NULL DEFAULT 0,
     last_error text,
-    approved_by text,
+    approved_by text,  -- who decided, also when they rejected it
     approved_at timestamptz,
     created_at timestamptz NOT NULL DEFAULT now(),
     updated_at timestamptz NOT NULL DEFAULT now(),
     CHECK (kind <> 'refund' OR order_id IS NOT NULL)
 );
+-- the earliest time the refund worker may take the action
+ALTER TABLE actions ADD COLUMN IF NOT EXISTS next_attempt_at timestamptz NOT NULL DEFAULT now();
 CREATE UNIQUE INDEX IF NOT EXISTS one_live_refund_per_order ON actions (tenant, order_id)
     WHERE kind = 'refund' AND state NOT IN ('failed', 'rejected');
 CREATE UNIQUE INDEX IF NOT EXISTS one_open_handover_per_customer ON actions (tenant, phone)

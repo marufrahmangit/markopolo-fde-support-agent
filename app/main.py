@@ -1,14 +1,43 @@
 """FastAPI application entry point and HTTP routes."""
+import logging
+import threading
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI, HTTPException
 from pydantic import AwareDatetime, BaseModel, Field
 
-from app import agent, llm
-from app.orders import normalise_phone
+from app import agent, approvals, llm, refunds
+from app.orders import TENANTS, normalise_phone
 
-TENANTS = {"aurora", "bytekart", "greenleaf"}
+WORKER_EVERY_S = 1
 NO_NUL = r"^[^\x00]*$"  # Postgres text cannot hold that character
 
-app = FastAPI()
+
+def background(stop):
+    """Finish what a crash interrupted and send due refunds, from startup until stopped."""
+    while not stop.is_set():
+        for job in (agent.recover_events, refunds.run_one):
+            try:
+                more = job()
+            except Exception:  # the next round tries again
+                more = False
+                logging.exception("background job %s failed", job.__name__)
+        if not more:
+            stop.wait(WORKER_EVERY_S)
+
+
+@asynccontextmanager
+async def lifespan(app):
+    stop = threading.Event()
+    worker = threading.Thread(target=background, args=(stop,), daemon=True)
+    worker.start()
+    yield
+    stop.set()
+    worker.join(timeout=2 * refunds.TIMEOUT_S + 1)  # let the attempt in progress finish
+
+
+app = FastAPI(lifespan=lifespan)
+app.include_router(approvals.router)
 
 
 class Event(BaseModel):

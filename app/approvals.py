@@ -1,1 +1,188 @@
 """Human approval flow for large refunds."""
+import hmac
+import os
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, Header, HTTPException, Path
+from fastapi.responses import HTMLResponse
+from pydantic import BaseModel, StringConstraints
+
+from app import audit, db
+from app.orders import TENANTS
+
+
+def check_token(x_approver_token: Annotated[str, Header()] = ""):
+    expected = os.getenv("APPROVER_TOKEN") or ""
+    # an unset token lets nobody in
+    if not expected or not hmac.compare_digest(x_approver_token.encode(), expected.encode()):
+        raise HTTPException(401, "wrong approver token")
+
+
+router = APIRouter()
+protected = [Depends(check_token)]
+ActionId = Annotated[int, Path(ge=1, le=2**63 - 1)]
+
+
+class Approver(BaseModel):
+    approver: Annotated[str, StringConstraints(
+        strip_whitespace=True, min_length=1, max_length=80, pattern=r"^[^\x00]*$")]
+
+
+@router.get("/approvals", dependencies=protected)
+def list_approvals(tenant: str):
+    if tenant not in TENANTS:
+        raise HTTPException(400, "unknown tenant")
+    with db.connection() as conn:
+        return conn.execute(
+            "SELECT a.id, a.tenant, a.order_id, a.state, a.amount_bdt,"
+            " a.payload->>'reason' AS reason,"
+            " coalesce((a.payload->>'photo_required')::boolean, false) AS photo_required,"
+            " a.attempts, a.last_error, a.created_at,"
+            " o.item, o.qty, o.status AS order_status, o.payment, o.needs_review"
+            " FROM actions a LEFT JOIN orders o"
+            " ON o.tenant = a.tenant AND o.order_id = a.order_id AND o.phone = a.phone"
+            " WHERE a.tenant = %s AND a.kind = 'refund' AND a.state IN ('pending_approval', 'stuck')"
+            " ORDER BY a.id",
+            (tenant,),
+        ).fetchall()
+
+
+@router.post("/approvals/{action_id}/approve", dependencies=protected)
+def approve(action_id: ActionId, body: Approver):
+    return _decide(action_id, "approved", body.approver)
+
+
+@router.post("/approvals/{action_id}/reject", dependencies=protected)
+def reject(action_id: ActionId, body: Approver):
+    return _decide(action_id, "rejected", body.approver)
+
+
+def _decide(action_id, state, name):
+    """The first approver wins: only one UPDATE can find the refund still pending."""
+    with db.connection() as conn:
+        action = conn.execute(
+            "UPDATE actions SET state = %s, approved_by = %s, approved_at = now(),"
+            " next_attempt_at = now(), updated_at = now()"
+            " WHERE id = %s AND state = 'pending_approval' RETURNING *",
+            (state, name, action_id),
+        ).fetchone()
+        if action:
+            audit.record(
+                conn, action["tenant"], f"human:{name}", f"refund_{state}",
+                inputs={"from_state": "pending_approval", "order_id": action["order_id"],
+                        "amount_bdt": action["amount_bdt"]},
+                outputs={"state": state}, policy_version=action["policy_version"],
+                event_id=action["event_id"], action_id=action_id,
+            )
+            return {"id": action_id, "state": state, "decided_by": name}
+        current = conn.execute(
+            "SELECT state, approved_by FROM actions WHERE id = %s AND kind = 'refund'",
+            (action_id,),
+        ).fetchone()
+    if current is None:
+        raise HTTPException(404, "no such refund")
+    raise HTTPException(409, {"message": "this refund is not waiting for approval",
+                              "state": current["state"],
+                              "decided_by": current["approved_by"] or "system"})
+
+
+@router.get("/approve", response_class=HTMLResponse)
+def approve_page():  # holds no data: the page asks the endpoints above, with the token
+    return PAGE
+
+
+PAGE = """<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Refund approvals</title>
+<style>
+  body { font: 16px system-ui, sans-serif; max-width: 960px; margin: 2rem auto; padding: 0 1rem; }
+  form { display: flex; flex-wrap: wrap; gap: .75rem; align-items: end; }
+  label { display: grid; gap: .25rem; font-size: .875rem; }
+  input, select, button { font: inherit; padding: .4rem .6rem; }
+  .scroll { overflow-x: auto; }
+  table { border-collapse: collapse; width: 100%; }
+  th, td { text-align: left; padding: .5rem; border-bottom: 1px solid #ccc; }
+  td button { margin-right: .5rem; }
+</style>
+<h1>Refund approvals</h1>
+<form id="who">
+  <label>Token <input id="token" type="password" required autocomplete="off"></label>
+  <label>Your name <input id="name" required maxlength="80"></label>
+  <label>Brand <select id="tenant">
+    <option>aurora</option><option>bytekart</option><option>greenleaf</option>
+  </select></label>
+  <button>Show refunds</button>
+</form>
+<p id="message" role="status"></p>
+<div class="scroll"><table hidden>
+  <thead><tr><th>Order</th><th>Item</th><th>Amount</th><th>Reason</th><th>Photo</th>
+    <th>Order status</th><th>Decision</th></tr></thead>
+  <tbody></tbody>
+</table></div>
+<script>
+const $ = (selector) => document.querySelector(selector);
+
+async function call(path, body) {
+  const response = await fetch(path, {
+    method: body ? "POST" : "GET",
+    headers: {"X-Approver-Token": $("#token").value, "Content-Type": "application/json"},
+    body: body && JSON.stringify(body),
+  });
+  const data = await response.json();
+  if (response.ok) return data;
+  const detail = data.detail;
+  if (response.status === 409) {
+    throw new Error(`Already ${detail.state}, decided by ${detail.decided_by}.`);
+  }
+  throw new Error(typeof detail === "string" ? detail : "Please check the form.");
+}
+
+async function show(note = "") {
+  const refunds = await call("/approvals?tenant=" + $("#tenant").value);
+  $("tbody").replaceChildren(...refunds.map(row));
+  $("table").hidden = !refunds.length;
+  $("#message").textContent = [note, refunds.length ? "" : "Nothing is waiting."].join(" ").trim();
+}
+
+function row(refund) {
+  const tr = document.createElement("tr");
+  const cells = [
+    refund.order_id, refund.item ? `${refund.item} x${refund.qty}` : "",
+    `BDT ${refund.amount_bdt}`, (refund.reason || "").replaceAll("_", " "),
+    refund.photo_required ? "required" : "not required",
+    `${refund.order_status || "?"}, ${refund.payment || "?"}`
+      + (refund.needs_review ? ", check details" : ""),
+  ];
+  for (const text of cells) tr.insertCell().textContent = text;  // never as HTML
+  const last = tr.insertCell();
+  if (refund.state === "stuck") {
+    last.textContent = `Stuck after ${refund.attempts} attempts (${refund.last_error}). `
+      + "Check with the payment provider.";
+    return tr;
+  }
+  for (const [label, verb] of [["Approve", "approve"], ["Reject", "reject"]]) {
+    const button = document.createElement("button");
+    button.textContent = label;
+    button.onclick = async () => {
+      for (const b of last.children) b.disabled = true;  // one click, one decision
+      let note;
+      try {
+        const done = await call(`/approvals/${refund.id}/${verb}`, {approver: $("#name").value});
+        note = `${refund.order_id} ${done.state}.`;
+      } catch (error) { note = error.message; }
+      await show(note).catch((error) => { $("#message").textContent = error.message; });
+    };
+    last.append(button);
+  }
+  return tr;
+}
+
+$("#who").onsubmit = (event) => {
+  event.preventDefault();
+  show().catch((error) => { $("#message").textContent = error.message; });
+};
+</script>
+</html>
+"""

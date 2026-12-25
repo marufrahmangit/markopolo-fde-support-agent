@@ -1,6 +1,6 @@
 - Stack: Python 3.12, FastAPI, Postgres (psycopg 3). No ORM.
 - Orders are keyed by (tenant, order_id). Order IDs repeat across brands. Every read filters by tenant AND normalised customer phone (+8801XXXXXXXXX). Never look up by order_id alone.
-- The LLM only reads: it returns JSON (language, intent, order_id, new_address). Code validates all of them. Code decides every action. The LLM never sees another tenant's policy or another customer's orders. It may word a reply from the decision facts and that tenant's policy; code checks it before sending.
+- The LLM only reads: it returns JSON (language, intent, order_id, new_address). Code validates all of them. Code decides every action. The LLM never sees another tenant's policy or another customer's orders. It may word replies to return and policy questions only, from that tenant's policy and the decision facts; code checks it before sending.
 - Every incoming event is stored once (unique tenant+event_id). Nothing may happen twice.
 - Refunds go only through data/mock_payments.py (never edit it). Write the refund to the DB before calling the provider. Reuse one idempotency key per refund. On timeout, check GET /refunds before any retry.
 - Refunds above BDT 2,000 need human approval.

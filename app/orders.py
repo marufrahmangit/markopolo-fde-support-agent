@@ -6,6 +6,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
 
+TENANTS = {"aurora", "bytekart", "greenleaf"}
 STATUSES = {"placed", "packed", "shipped", "delivered", "cancelled"}
 PAYMENTS = {"card", "bKash", "COD"}
 DATE_FORMATS = ("%Y-%m-%d", "%d/%m/%Y", "%d %b %Y")  # slash dates are day first

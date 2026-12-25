@@ -276,6 +276,8 @@ def template_reply(outcome, facts, language):
 
 POLL_S = 0.05
 PROCESSING_WAIT_S = 5.0
+EARLIER_WAIT_S = 20.0  # for an earlier message that is here but not decided yet
+STUCK_AFTER_S = 30  # longer than any reply takes to write: the app died after deciding
 
 
 class EventIdReused(Exception):
@@ -299,7 +301,8 @@ def handle_event(llm, tenant, phone, event_id, seq, sent_at, text):
     if event["state"] == "received":
         reading = llm.extract(text, tenant=tenant, event_id=event_id)
 
-    gap_deadline = time.monotonic() + float(os.getenv("GAP_WAIT_S") or 2)
+    waiting_since = time.monotonic()
+    gap_wait = float(os.getenv("GAP_WAIT_S") or 2)
     while True:
         with db.connection() as conn:
             last_seq = _lock_conversation(conn, tenant, phone)
@@ -308,7 +311,11 @@ def handle_event(llm, tenant, phone, event_id, seq, sent_at, text):
             ).fetchone()["state"]
             if state != "received":
                 break
-            if seq <= last_seq + 1 or time.monotonic() >= gap_deadline:
+            wait = 0
+            if seq > last_seq + 1:
+                earlier_is_here = _earlier_undecided(conn, tenant, phone, last_seq, seq)
+                wait = EARLIER_WAIT_S if earlier_is_here else gap_wait
+            if time.monotonic() - waiting_since >= wait:
                 response, facts, policy = _decide(
                     conn, tenant, phone, event_id, seq, last_seq, sent_at, text, reading)
                 break
@@ -324,16 +331,47 @@ def handle_event(llm, tenant, phone, event_id, seq, sent_at, text):
     )
     response |= {"reply": reply, "replied_by": replied_by, "latency_ms": _ms_since(started)}
     with db.connection() as conn:
-        conn.execute(
-            "UPDATE events SET state = 'done', reply = %s WHERE tenant = %s AND event_id = %s",
-            (Jsonb(response), tenant, event_id),
-        )
+        saved = _finish(conn, response, facts)
+    # if this took so long that recovery answered first, that answer stands
+    return response if saved else _answer_duplicate(tenant, event_id, text, started)
+
+
+def _finish(conn, response, facts):
+    """Store the reply and mark the event done. False if it already was."""
+    tenant, event_id = response["tenant"], response["event_id"]
+    saved = conn.execute(
+        "UPDATE events SET state = 'done', reply = %s"
+        " WHERE tenant = %s AND event_id = %s AND state = 'processing'",
+        (Jsonb(response), tenant, event_id),
+    ).rowcount
+    if saved:
         audit.record(
-            conn, tenant, replied_by, "reply",
+            conn, tenant, response["replied_by"], "reply",
             inputs={"outcome": response["outcome"], "facts": facts},
-            outputs={"reply": reply}, policy_version=response["policy_version"], event_id=event_id,
+            outputs={"reply": response["reply"]},
+            policy_version=response["policy_version"], event_id=event_id,
         )
-    return response
+    return bool(saved)
+
+
+def recover_events(tenant=None, event_id=None):
+    """Answer events whose app died after deciding, from the stored decision.
+
+    All of them, or only the given one. Nothing is decided again.
+    """
+    with db.connection() as conn:
+        events = conn.execute(
+            "SELECT reply FROM events WHERE state = 'processing'"
+            " AND coalesce(decided_at, received_at) < now() - make_interval(secs => %s)"
+            " AND (%s::text IS NULL OR (tenant = %s AND event_id = %s))"
+            " FOR UPDATE SKIP LOCKED",
+            (STUCK_AFTER_S, event_id, tenant, event_id),
+        ).fetchall()
+        for event in events:
+            response = event["reply"]
+            facts = response.pop("facts")
+            reply = template_reply(response["outcome"], facts, response["language"])
+            _finish(conn, response | {"reply": reply, "replied_by": "template"}, facts)
 
 
 def _ms_since(started):
@@ -372,6 +410,14 @@ def _lock_conversation(conn, tenant, phone):
     ).fetchone()["last_seq_done"]
 
 
+def _earlier_undecided(conn, tenant, phone, last_seq, seq):
+    return conn.execute(
+        "SELECT 1 FROM events WHERE tenant = %s AND from_phone = %s AND seq > %s AND seq < %s"
+        " AND state = 'received' LIMIT 1",
+        (tenant, phone, last_seq, seq),
+    ).fetchone() is not None
+
+
 def _decide(conn, tenant, phone, event_id, seq, last_seq, sent_at, text, reading):
     """Decide and record it, on the transaction that holds the conversation."""
     # a number the customer wrote is never dropped, or another order could be acted on
@@ -395,7 +441,8 @@ def _decide(conn, tenant, phone, event_id, seq, last_seq, sent_at, text, reading
         "policy_version": decision.policy_version, "duplicate": False, "stale": stale,
     }
     conn.execute(
-        "UPDATE events SET state = 'processing', reply = %s WHERE tenant = %s AND event_id = %s",
+        "UPDATE events SET state = 'processing', decided_at = now(), reply = %s"
+        " WHERE tenant = %s AND event_id = %s",
         (Jsonb(response | {"facts": decision.facts}), tenant, event_id),
     )
     conn.execute(
@@ -408,6 +455,7 @@ def _decide(conn, tenant, phone, event_id, seq, last_seq, sent_at, text, reading
 
 def _answer_duplicate(tenant, event_id, text, started):
     """The stored response, waiting briefly if another request is still writing it."""
+    recover_events(tenant, event_id)
     deadline = time.monotonic() + PROCESSING_WAIT_S
     while True:
         with db.connection() as conn:
