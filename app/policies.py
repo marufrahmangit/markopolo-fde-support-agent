@@ -28,7 +28,7 @@ SEED_RULES = {
     ("greenleaf", 1): {
         "cancel_statuses": ["placed", "packed", "shipped"], "cancel_payments": ["COD"],
         "address_statuses": [], "returns": False, "damaged_refund": True,
-        "damaged_report_hours": 24,
+        "damaged_report_hours": 24, "delivery_days": {"dhaka": "2-3", "outside": "4-6"},
     },
 }
 

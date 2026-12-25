@@ -1,5 +1,9 @@
 """Orchestration of one incoming event, and the rules used when no LLM is available."""
+import os
 import re
+import time
+
+from psycopg.types.json import Jsonb
 
 from app import audit, db
 from app.actions import decide
@@ -32,7 +36,8 @@ _INTENTS = (
     ("return_question", r"\b(return|exchange)\b|রিটার্ন"),
     ("policy_question", r"\b(warranty|guarantee|policy|delivery (time|charge))\b|ারেন্টি|পলিসি"),
     ("order_status", r"\b(status|where is|where's|track|tracking|when will|kobe|kothay|asbe|"
-                     r"delivery|delivered)\b|কবে|কোথা|স্ট্যাটাস|অবস্থা"),
+                     r"delivery|delivered)\b|\bwhat\b[^.?!]{0,20}\bordered\b|\bwhat did \w+ order\b"
+                     r"|কবে|কোথা|স্ট্যাটাস|অবস্থা"),
 )
 
 
@@ -203,6 +208,8 @@ REPLIES = {
         "so there is nothing to refund.",
         "Order {order_id} cash on delivery, apni ekhono taka den nai, tai refund er kichu nai.",
         "অর্ডার {order_id} ক্যাশ অন ডেলিভারি, আপনি এখনো টাকা দেননি, তাই রিফান্ডের কিছু নেই।"),
+    "working_on_it": _t("We are working on your message.", "Apnar message niye kaj cholche.",
+                        "আপনার বার্তাটি নিয়ে কাজ চলছে।"),
     "answer_from_policy": _t(
         "We can help with order status, cancellation, address change and refunds.",
         "Order status, cancel, thikana change ar refund niye amra help korte pari.",
@@ -212,6 +219,9 @@ _OFFERS_A_PERSON = {
     "order_not_found", "no_orders", "cancel_not_allowed", "address_not_allowed",
     "refund_already_requested", "stale_not_acted", "answer_from_policy", "nothing_paid",
 }
+DELIVERY = _t("Delivery takes {dhaka} days in Dhaka and {outside} days outside Dhaka.",
+              "Delivery Dhaka te {dhaka} din, Dhaka r baire {outside} din lage.",
+              "ডেলিভারিতে ঢাকায় {dhaka} দিন, ঢাকার বাইরে {outside} দিন লাগে।")
 CANCEL_HINT = _t('To cancel it, write "cancel {order_id}".',
                  'Cancel korte "cancel {order_id}" likhe pathan.',
                  'বাতিল করতে "cancel {order_id}" লিখে পাঠান।')
@@ -244,10 +254,12 @@ def template_reply(outcome, facts, language):
         parts.append(CANCEL_HINT)
     if outcome == "refund_pending_approval" and facts.get("photo_required"):
         parts.append(PHOTO)
+    if facts.get("delivery_days"):
+        parts.append(DELIVERY)
     if outcome in _OFFERS_A_PERSON or facts.get("status") == "unknown":
         parts.append(OFFER)
 
-    values = dict(facts)
+    values = dict(facts) | facts.get("delivery_days", {})
     if facts.get("status"):
         values["status"] = STATUS[facts["status"]][language]
     if "orders" in facts:
@@ -262,19 +274,161 @@ def template_reply(outcome, facts, language):
 
 # --- one incoming event ---
 
-def handle(llm, tenant, phone, event_id, text, sent_at, stale=False):
-    """Read the message, decide in code, then word the reply. Returns (reply, decision)."""
-    reading = llm.extract(text, tenant=tenant, event_id=event_id)
-    # a number the customer wrote is never dropped, or another order could be acted on
-    order_id = reading.order_id or next(iter(order_ids(text)), None)
-    with db.connection() as conn:
-        audit.record(conn, tenant, reading.source, "message_read", inputs={"text": text},
-                     outputs=reading.model_dump(), event_id=event_id)
-        decision = decide(conn, tenant, phone, reading.intent, order_id, reading.new_address,
-                          sent_at, stale, event_id)
-        policy = current_policy(tenant, sent_at, conn)
-    reply = llm.write_reply(
-        reading.language, decision.outcome, decision.facts, policy["body"] if policy else "",
+POLL_S = 0.05
+PROCESSING_WAIT_S = 5.0
+
+
+class EventIdReused(Exception):
+    """This event_id already belongs to a message from another phone number."""
+
+
+def handle_event(llm, tenant, phone, event_id, seq, sent_at, text):
+    """Act on one event at most once, and return the response for it.
+
+    Safe to repeat: the decision commits together with the event leaving 'received'.
+    """
+    started = time.monotonic()
+    event = _store_event(tenant, phone, event_id, seq, sent_at, text)
+    if event["from_phone"] != phone:
+        raise EventIdReused(event_id)
+    # a retry is answered from what was stored first, not from what it carries now
+    seq, sent_at, text = event["seq"], event["sent_at"], event["text"]
+
+    # read the message before any lock, holding no connection; a decided event needs no reading
+    reading = None
+    if event["state"] == "received":
+        reading = llm.extract(text, tenant=tenant, event_id=event_id)
+
+    gap_deadline = time.monotonic() + float(os.getenv("GAP_WAIT_S") or 2)
+    while True:
+        with db.connection() as conn:
+            last_seq = _lock_conversation(conn, tenant, phone)
+            state = conn.execute(
+                "SELECT state FROM events WHERE tenant = %s AND event_id = %s", (tenant, event_id)
+            ).fetchone()["state"]
+            if state != "received":
+                break
+            if seq <= last_seq + 1 or time.monotonic() >= gap_deadline:
+                response, facts, policy = _decide(
+                    conn, tenant, phone, event_id, seq, last_seq, sent_at, text, reading)
+                break
+        time.sleep(POLL_S)  # an earlier message may still be on its way
+
+    if state != "received":
+        return _answer_duplicate(tenant, event_id, text, started)
+
+    # no lock is held while the reply is written
+    reply, replied_by = llm.write_reply(
+        reading.language, response["outcome"], facts, policy["body"] if policy else "",
         text, tenant=tenant, event_id=event_id, rules=policy["rules"] if policy else None,
     )
-    return reply, decision
+    response |= {"reply": reply, "replied_by": replied_by, "latency_ms": _ms_since(started)}
+    with db.connection() as conn:
+        conn.execute(
+            "UPDATE events SET state = 'done', reply = %s WHERE tenant = %s AND event_id = %s",
+            (Jsonb(response), tenant, event_id),
+        )
+        audit.record(
+            conn, tenant, replied_by, "reply",
+            inputs={"outcome": response["outcome"], "facts": facts},
+            outputs={"reply": reply}, policy_version=response["policy_version"], event_id=event_id,
+        )
+    return response
+
+
+def _ms_since(started):
+    return round((time.monotonic() - started) * 1000)
+
+
+def _store_event(tenant, phone, event_id, seq, sent_at, text):
+    """The event as first stored."""
+    with db.connection() as conn:
+        event = conn.execute(
+            "INSERT INTO events (tenant, event_id, from_phone, seq, sent_at, text)"
+            " VALUES (%s, %s, %s, %s, %s, %s) ON CONFLICT DO NOTHING RETURNING *",
+            (tenant, event_id, phone, seq, sent_at, text),
+        ).fetchone()
+        if event:
+            audit.record(
+                conn, tenant, "system", "event_received",
+                inputs={"from": phone, "seq": seq, "sent_at": sent_at.isoformat(), "text": text},
+                event_id=event_id,
+            )
+            return event
+        return conn.execute(
+            "SELECT * FROM events WHERE tenant = %s AND event_id = %s", (tenant, event_id)
+        ).fetchone()
+
+
+def _lock_conversation(conn, tenant, phone):
+    """Hold this customer until the transaction ends. Returns the last seq handled."""
+    conn.execute(
+        "INSERT INTO conversations (tenant, phone) VALUES (%s, %s) ON CONFLICT DO NOTHING",
+        (tenant, phone),
+    )
+    return conn.execute(
+        "SELECT last_seq_done FROM conversations WHERE tenant = %s AND phone = %s FOR UPDATE",
+        (tenant, phone),
+    ).fetchone()["last_seq_done"]
+
+
+def _decide(conn, tenant, phone, event_id, seq, last_seq, sent_at, text, reading):
+    """Decide and record it, on the transaction that holds the conversation."""
+    # a number the customer wrote is never dropped, or another order could be acted on
+    order_id = reading.order_id or next(iter(order_ids(text)), None)
+    audit.record(conn, tenant, reading.source, "extraction", inputs={"text": text},
+                 outputs=reading.model_dump(), event_id=event_id)
+    stale = seq <= last_seq
+    decision = decide(conn, tenant, phone, reading.intent, order_id, reading.new_address,
+                      sent_at, stale, event_id)
+    policy = current_policy(tenant, sent_at, conn)
+
+    # what this event created, plus an earlier action the decision points back to
+    actions = conn.execute(
+        "SELECT id, kind, state, order_id, amount_bdt FROM actions"
+        " WHERE tenant = %s AND phone = %s AND (event_id = %s OR id = %s) ORDER BY id",
+        (tenant, phone, event_id, decision.action["id"] if decision.action else None),
+    ).fetchall()
+    response = {
+        "event_id": event_id, "tenant": tenant, "reply": None, "language": reading.language,
+        "outcome": decision.outcome, "actions": actions,
+        "policy_version": decision.policy_version, "duplicate": False, "stale": stale,
+    }
+    conn.execute(
+        "UPDATE events SET state = 'processing', reply = %s WHERE tenant = %s AND event_id = %s",
+        (Jsonb(response | {"facts": decision.facts}), tenant, event_id),
+    )
+    conn.execute(
+        "UPDATE conversations SET last_seq_done = greatest(last_seq_done, %s)"
+        " WHERE tenant = %s AND phone = %s",
+        (seq, tenant, phone),
+    )
+    return response, decision.facts, policy
+
+
+def _answer_duplicate(tenant, event_id, text, started):
+    """The stored response, waiting briefly if another request is still writing it."""
+    deadline = time.monotonic() + PROCESSING_WAIT_S
+    while True:
+        with db.connection() as conn:
+            event = conn.execute(
+                "SELECT state, reply FROM events WHERE tenant = %s AND event_id = %s",
+                (tenant, event_id),
+            ).fetchone()
+            if event["state"] == "done" or time.monotonic() >= deadline:
+                audit.record(conn, tenant, "system", "duplicate_ignored",
+                             inputs={"state": event["state"]}, event_id=event_id)
+                break
+        time.sleep(POLL_S)
+
+    if event["state"] == "done":
+        response = event["reply"]
+    else:
+        language = detect_language(text)
+        response = {
+            "event_id": event_id, "tenant": tenant,
+            "reply": template_reply("working_on_it", {}, language), "language": language,
+            "outcome": "working_on_it", "actions": [], "policy_version": None, "stale": False,
+            "replied_by": "template",
+        }
+    return response | {"duplicate": True, "latency_ms": _ms_since(started)}

@@ -212,7 +212,7 @@ def test_intent_of_sample_events():
     expected = {
         "e01": "refund_request", "e02": "refund_request", "e03": "return_question",
         "e04": "cancel", "e05": "address_change", "e06": "order_status",
-        "e07": "refund_request", "e08": "other", "e09": "order_status",
+        "e07": "refund_request", "e08": "order_status", "e09": "order_status",
         "e10": "policy_question", "e11": "human",
     }
     for event in EVENTS:

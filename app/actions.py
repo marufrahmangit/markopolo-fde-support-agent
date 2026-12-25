@@ -10,6 +10,7 @@ from app.policies import DHAKA, current_policy
 AUTO_REFUND_LIMIT_BDT = 2000
 PAID_ONLINE = {"card", "bKash"}
 CHANGES = {"cancel", "address_change", "refund_request"}
+ON_THE_WAY = {"placed", "packed", "shipped"}
 NEEDS_ORDER = CHANGES | {"order_status"}
 OUTCOMES = (
     "order_status", "order_not_found", "ask_which_order", "no_orders", "cancelled",
@@ -97,7 +98,10 @@ def _decide(request, intent, order_id, new_address, now, stale):
         return _change_address(request, order, new_address)
     if intent == "refund_request":
         return _request_refund(request, order)
-    return Decision("order_status", order=order, facts=_facts(order))
+    facts = _facts(order)
+    if order["status"] in ON_THE_WAY and request.rules.get("delivery_days"):
+        facts["delivery_days"] = request.rules["delivery_days"]
+    return Decision("order_status", order=order, facts=facts)
 
 
 def _facts(order):

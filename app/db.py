@@ -2,6 +2,7 @@
 import atexit
 import os
 import sys
+import threading
 from pathlib import Path
 
 from dotenv import load_dotenv
@@ -141,14 +142,18 @@ ON CONFLICT (tenant, order_id) DO NOTHING
 """
 
 _pools = {}
+_pools_lock = threading.Lock()
 
 
 def connection():
     """A pooled connection to DATABASE_URL; commits on success, rolls back on error."""
     url = os.environ["DATABASE_URL"]
-    if url not in _pools:
-        _pools[url] = ConnectionPool(url, kwargs={"row_factory": dict_row}, open=True)
-        atexit.register(_pools[url].close)
+    with _pools_lock:
+        if url not in _pools:
+            size = int(os.getenv("DB_POOL_MAX") or 20)
+            _pools[url] = ConnectionPool(url, min_size=min(4, size), max_size=size,
+                                         kwargs={"row_factory": dict_row}, open=True)
+            atexit.register(_pools[url].close)
     return _pools[url].connection()
 
 

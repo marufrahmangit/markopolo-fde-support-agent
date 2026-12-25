@@ -7,7 +7,7 @@ import pytest
 
 from app import db
 from app.actions import OUTCOMES
-from app.agent import handle, template_reply
+from app.agent import handle_event, template_reply
 from app.llm import LLM, Gemini, Groq, log_call
 from app.policies import DHAKA
 
@@ -56,7 +56,7 @@ def timeout():
 
 def reply_with(llm, language="en", outcome="answer_from_policy", facts=FACTS, policy="policy"):
     return llm.write_reply(language, outcome, facts, policy, "a question?",
-                           tenant="bytekart", rules=BYTEKART)
+                           tenant="bytekart", rules=BYTEKART)[0]
 
 
 def test_gemini_timeout_uses_groq():
@@ -72,7 +72,7 @@ def test_both_down_uses_rules_and_template():
     llm, calls = make(Fake("gemini", timeout()), Fake("groq", httpx.ConnectError("no")))
     result = llm.extract("Amar taka ferot chai ORD-2001")
     assert (result.language, result.intent, result.order_id, result.source) == (
-        "banglish", "refund_request", "ORD-2001", "system"
+        "banglish", "refund_request", "ORD-2001", "rules"
     )
     assert reply_with(llm) == template_reply("answer_from_policy", FACTS, "en")
     assert [c["ok"] for c in calls] == [False] * 4
@@ -285,23 +285,24 @@ SENT_AT = datetime(2026, 12, 21, 10, 0, tzinfo=DHAKA)
 
 def test_event_is_handled_with_every_llm_down(database):
     llm, _ = make(Fake("gemini", timeout()), Fake("groq", timeout()))
-    reply, decision = handle(llm, "aurora", "+8801711000001", "e01",
-                             "Amar saree ta chhera, taka ferot chai. ORD-2001", SENT_AT)
-    assert decision.outcome == "refund_pending_approval"
-    assert reply == template_reply(decision.outcome, decision.facts, "banglish")
+    response = handle_event(llm, "aurora", "+8801711000001", "e01", 1, SENT_AT,
+                            "Amar saree ta chhera, taka ferot chai. ORD-2001")
+    assert (response["outcome"], response["replied_by"]) == ("refund_pending_approval", "template")
+    assert response["language"] == "banglish"
     with db.connection() as conn:
         rows = conn.execute(
             "SELECT what, actor FROM audit WHERE event_id = 'e01' ORDER BY id").fetchall()
     assert [(r["what"], r["actor"]) for r in rows] == [
-        ("message_read", "system"), ("decision", "system")
+        ("event_received", "system"), ("extraction", "rules"), ("decision", "system"),
+        ("reply", "template"),
     ]
 
 
 def test_a_written_order_number_is_not_replaced_by_the_only_order(database):
     # the model misses the number; the customer's one real order must stay untouched
     llm, _ = make(Fake("gemini", reading(intent="cancel")))
-    _, decision = handle(llm, "greenleaf", "+8801711000001", "e1", "cancel ORD-9999", SENT_AT)
-    assert decision.outcome == "order_not_found"
+    response = handle_event(llm, "greenleaf", "+8801711000001", "e1", 1, SENT_AT, "cancel ORD-9999")
+    assert response["outcome"] == "order_not_found"
 
 
 @pytest.mark.live
