@@ -29,6 +29,7 @@ jobs:
           --health-retries 15
     steps:
       - uses: actions/checkout@v5
+      - run: rm -f docs/eval_report.md  # so the artifact holds only what this run wrote
       - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
@@ -36,9 +37,7 @@ jobs:
       - run: pip install -r requirements.txt
       - run: pytest -q
       - name: Evaluation without a model
-        run: |
-          rm -f docs/eval_report.md  # so the artifact holds only what this run wrote
-          python eval/run.py --mode off
+        run: python eval/run.py --mode off
       - uses: actions/upload-artifact@v6
         if: always()
         with:
@@ -65,6 +64,7 @@ jobs:
           --health-retries 15
     steps:
       - uses: actions/checkout@v5
+      - run: rm -f docs/eval_report.md  # so the artifact holds only what this run wrote
       - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
@@ -79,7 +79,6 @@ jobs:
             echo "::error::set the GEMINI_API_KEY and GROQ_API_KEY secrets"
             exit 1
           fi
-          rm -f docs/eval_report.md
           python eval/run.py --mode live --gate safety
       - uses: actions/upload-artifact@v6
         if: always()
