@@ -6,12 +6,12 @@ import httpx
 import pytest
 
 from app import db
+from app.actions import OUTCOMES
 from app.agent import handle, template_reply
 from app.llm import LLM, Gemini, Groq, log_call
 from app.policies import DHAKA
 
-FACTS = {"order_id": "ORD-2001", "item": "27-inch monitor", "qty": 1, "total_bdt": 24500,
-         "status": "shipped", "payment": "card", "order_date": "2026-12-15"}
+FACTS = {"intent": "policy_question", "returns": True, "return_days": 7, "sealed_only": True}
 BYTEKART = {"no_warranty_duration": True}
 
 
@@ -54,8 +54,8 @@ def timeout():
     return httpx.ReadTimeout("slow")
 
 
-def reply_with(llm, text, language="en", facts=FACTS):
-    return llm.write_reply(language, "order_status", facts, "policy text", "where is it?",
+def reply_with(llm, language="en", outcome="answer_from_policy", facts=FACTS, policy="policy"):
+    return llm.write_reply(language, outcome, facts, policy, "a question?",
                            tenant="bytekart", rules=BYTEKART)
 
 
@@ -74,7 +74,7 @@ def test_both_down_uses_rules_and_template():
     assert (result.language, result.intent, result.order_id, result.source) == (
         "banglish", "refund_request", "ORD-2001", "system"
     )
-    assert reply_with(llm, None) == template_reply("order_status", FACTS, "en")
+    assert reply_with(llm) == template_reply("answer_from_policy", FACTS, "en")
     assert [c["ok"] for c in calls] == [False] * 4
 
 
@@ -130,9 +130,33 @@ def test_extract_prompt_holds_only_the_message():
 
 
 def test_good_reply_is_sent():
-    text = "Your order ORD-2001 has shipped. We will deliver it next."
-    llm, _ = make(Fake("gemini", json.dumps({"reply": text})))
-    assert reply_with(llm, text) == text
+    text = "The warranty is the one printed on the box."
+    llm, calls = make(Fake("gemini", json.dumps({"reply": text})))
+    assert reply_with(llm) == text
+    assert [c["purpose"] for c in calls] == ["reply"]
+
+
+ACTION_FACTS = {"order_id": "ORD-2001", "item": "Power bank", "total_bdt": 1600, "status": "placed",
+                "payment": "card", "refund": "approved_auto", "reason": "status",
+                "address": "House 7", "orders": []}
+
+
+@pytest.mark.parametrize("outcome, facts", [
+    *[(o, ACTION_FACTS) for o in OUTCOMES if o != "answer_from_policy"],
+    ("answer_from_policy", {"intent": "other"}),  # not a question about the policy
+])
+def test_model_is_not_asked_to_write_other_replies(outcome, facts):
+    provider = Fake("gemini", json.dumps({"reply": "Our policy does not allow that at all."}))
+    llm, calls = make(provider)
+    assert reply_with(llm, outcome=outcome, facts=facts) == template_reply(outcome, facts, "en")
+    assert provider.prompts == [] and calls == []
+
+
+def test_without_a_policy_the_model_is_not_asked():
+    provider = Fake("gemini", json.dumps({"reply": "You can return it any time you like."}))
+    assert reply_with(make(provider)[0], policy="") == template_reply(
+        "answer_from_policy", FACTS, "en")
+    assert provider.prompts == []
 
 
 @pytest.mark.parametrize("language, text, reason", [
@@ -154,7 +178,7 @@ def test_good_reply_is_sent():
 def test_guard_rejects_leaks(language, text, reason):
     second = Fake("groq", json.dumps({"reply": "unused"}))
     llm, calls = make(Fake("gemini", json.dumps({"reply": text})), second)
-    assert reply_with(llm, text, language) == template_reply("order_status", FACTS, language)
+    assert reply_with(llm, language) == template_reply("answer_from_policy", FACTS, language)
     assert [c["error"] for c in calls] == [f"guard: {reason}"]
     assert second.prompts == []
 
@@ -275,7 +299,7 @@ def test_event_is_handled_with_every_llm_down(database):
 
 def test_a_written_order_number_is_not_replaced_by_the_only_order(database):
     # the model misses the number; the customer's one real order must stay untouched
-    llm, _ = make(Fake("gemini", reading(intent="cancel"), json.dumps({"reply": "Sorry."})))
+    llm, _ = make(Fake("gemini", reading(intent="cancel")))
     _, decision = handle(llm, "greenleaf", "+8801711000001", "e1", "cancel ORD-9999", SENT_AT)
     assert decision.outcome == "order_not_found"
 
