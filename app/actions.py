@@ -3,7 +3,7 @@ from dataclasses import dataclass, field
 
 from psycopg.types.json import Jsonb
 
-from app import audit
+from app import audit, db
 from app.orders import customer_orders, find_order, normalise_phone
 from app.policies import DHAKA, current_policy
 
@@ -12,6 +12,9 @@ PAID_ONLINE = {"card", "bKash"}
 CHANGES = {"cancel", "address_change", "refund_request"}
 ON_THE_WAY = {"placed", "packed", "shipped"}
 NEEDS_ORDER = CHANGES | {"order_status"}
+# "open" is a handover no person has closed
+UNFINISHED = ("pending_approval", "approved", "approved_auto", "sending", "retry_wait",
+              "unknown", "stuck", "open")
 OUTCOMES = (
     "order_status", "order_not_found", "ask_which_order", "no_orders", "cancelled",
     "cancel_not_allowed", "address_changed", "ask_address", "address_not_allowed",
@@ -237,3 +240,16 @@ def _create_action(request, kind, state, order_id, amount=None, payload=None):
         (request.tenant, order_id, request.phone, request.event_id, kind, state, amount,
          Jsonb(payload), f"{request.tenant}:{request.event_id}:{kind}", request.version),
     ).fetchone()
+
+
+def open_actions(tenant=None, state=None):
+    """Actions that are not finished, oldest first."""
+    with db.connection() as conn:
+        return conn.execute(
+            "SELECT id, tenant, order_id, phone, event_id, kind, state, amount_bdt, attempts,"
+            " last_error, created_at, updated_at,"
+            " extract(epoch FROM now() - created_at)::int AS age_s FROM actions"
+            " WHERE state = ANY(%s) AND (%s::text IS NULL OR tenant = %s)"
+            " ORDER BY created_at, id",
+            ([state] if state else list(UNFINISHED), tenant, tenant),
+        ).fetchall()

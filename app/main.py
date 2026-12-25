@@ -2,11 +2,12 @@
 import logging
 import threading
 from contextlib import asynccontextmanager
+from typing import Annotated
 
-from fastapi import FastAPI, HTTPException
-from pydantic import AwareDatetime, BaseModel, Field
+from fastapi import APIRouter, Depends, FastAPI, HTTPException
+from pydantic import AwareDatetime, BaseModel, Field, StringConstraints
 
-from app import agent, approvals, llm, refunds
+from app import actions, agent, approvals, audit, llm, policies, refunds
 from app.orders import TENANTS, normalise_phone
 
 WORKER_EVERY_S = 1
@@ -67,3 +68,67 @@ def webhook(event: Event):  # not async: it waits on locks and on the LLM
     except agent.EventIdReused:
         # never hand one customer's stored reply to another number
         raise HTTPException(409, "event_id already used by another sender") from None
+
+
+admin = APIRouter(prefix="/admin", dependencies=[Depends(approvals.check_admin_token)])
+
+
+class NewPolicy(BaseModel):
+    tenant: str
+    body: str = Field(min_length=1, max_length=20000, pattern=NO_NUL)
+    rules: dict
+    effective_from: AwareDatetime
+    created_by: Annotated[str, StringConstraints(
+        strip_whitespace=True, min_length=1, max_length=80, pattern=NO_NUL)]
+
+
+def known_tenant(tenant):
+    if tenant not in TENANTS:
+        raise HTTPException(400, "unknown tenant")
+
+
+@admin.post("/policies")
+def new_policy(policy: NewPolicy):
+    known_tenant(policy.tenant)
+    try:
+        policies.check_rules(policy.rules)
+    except ValueError as problem:
+        raise HTTPException(400, str(problem)) from None
+    version = policies.add_policy(policy.tenant, policy.body, policy.effective_from,
+                                  f"human:{policy.created_by}", policy.rules)
+    return {"tenant": policy.tenant, "version": version}
+
+
+@admin.get("/policies/{tenant}")
+def policy_versions(tenant: str):
+    known_tenant(tenant)
+    return policies.list_versions(tenant)
+
+
+@admin.get("/audit/event/{tenant}/{event_id:path}")  # an event_id may hold a slash
+def audit_event(tenant: str, event_id: str):
+    known_tenant(tenant)
+    trail = None if "\x00" in event_id else audit.event_trail(tenant, event_id)
+    if trail is None:
+        raise HTTPException(404, "no such event")
+    return trail
+
+
+@admin.get("/audit/action/{action_id}")
+def audit_action(action_id: approvals.ActionId):
+    trail = audit.action_trail(action_id)
+    if trail is None:
+        raise HTTPException(404, "no such action")
+    return trail
+
+
+@admin.get("/actions")
+def unfinished_actions(tenant: str | None = None, state: str | None = None):
+    if tenant is not None:
+        known_tenant(tenant)
+    if state is not None and state not in actions.UNFINISHED:
+        raise HTTPException(400, "state must be one of: " + ", ".join(actions.UNFINISHED))
+    return actions.open_actions(tenant, state)
+
+
+app.include_router(admin)

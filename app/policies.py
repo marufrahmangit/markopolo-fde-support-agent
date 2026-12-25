@@ -2,9 +2,11 @@
 from contextlib import nullcontext
 from datetime import date, datetime
 from pathlib import Path
+from typing import Annotated
 from zoneinfo import ZoneInfo
 
 from psycopg.types.json import Jsonb
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, ValidationError
 
 from app import audit, db
 
@@ -31,6 +33,63 @@ SEED_RULES = {
         "damaged_report_hours": 24, "delivery_days": {"dhaka": "2-3", "outside": "4-6"},
     },
 }
+
+
+Text = Annotated[str, StringConstraints(pattern=r"^[^\x00]*$")]  # Postgres cannot hold NUL
+Days = Annotated[int, Field(ge=0)]
+
+
+class _Strict(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+
+class _SaleItem(_Strict):
+    item: Text
+    months: list[Annotated[int, Field(ge=1, le=12)]]
+
+
+class _DeliveryDays(_Strict):
+    dhaka: Text
+    outside: Text
+
+
+class Rules(_Strict):
+    """Every rule the code reads. Each may be left out, but none may be null."""
+    cancel_statuses: list[Text] = None
+    cancel_payments: list[Text] = None
+    address_statuses: list[Text] = None
+    returns: bool = None
+    return_days: Days = None
+    sale_return_days: Days = None
+    sale_items: list[_SaleItem] = None
+    sealed_only: bool = None
+    damaged_refund: bool = None
+    damaged_report_hours: Days = None
+    photo_required: bool = None
+    delivery_days: _DeliveryDays = None
+    no_warranty_duration: bool = None
+
+
+def check_rules(rules):
+    """Raise ValueError for a key the code does not read or a value it cannot use."""
+    try:
+        Rules.model_validate(rules)
+    except ValidationError as error:
+        problems = (f"{'.'.join(map(str, e['loc']))}: {e['msg']}" for e in error.errors())
+        raise ValueError("rules: " + "; ".join(problems)) from None
+
+
+def list_versions(tenant):
+    """Every version of the tenant's policy, marking the one in effect now."""
+    with db.connection() as conn:
+        current = current_policy(tenant, datetime.now(DHAKA), conn)
+        versions = conn.execute(
+            "SELECT version, effective_from, created_at, created_by, body, rules FROM policies"
+            " WHERE tenant = %s ORDER BY version", (tenant,),
+        ).fetchall()
+    number = current["version"] if current else None
+    return {"tenant": tenant, "current_version": number,
+            "versions": [v | {"current": v["version"] == number} for v in versions]}
 
 
 def current_policy(tenant, at, conn=None):

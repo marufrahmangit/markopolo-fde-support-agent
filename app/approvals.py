@@ -11,11 +11,19 @@ from app import audit, db
 from app.orders import TENANTS
 
 
-def check_token(x_approver_token: Annotated[str, Header()] = ""):
-    expected = os.getenv("APPROVER_TOKEN") or ""
+def _require(token, variable):
+    expected = os.getenv(variable) or ""
     # an unset token lets nobody in
-    if not expected or not hmac.compare_digest(x_approver_token.encode(), expected.encode()):
-        raise HTTPException(401, "wrong approver token")
+    if not expected or not hmac.compare_digest(token.encode(), expected.encode()):
+        raise HTTPException(401, "wrong token")
+
+
+def check_token(x_approver_token: Annotated[str, Header()] = ""):
+    _require(x_approver_token, "APPROVER_TOKEN")
+
+
+def check_admin_token(x_admin_token: Annotated[str, Header()] = ""):
+    _require(x_admin_token, "ADMIN_TOKEN")
 
 
 router = APIRouter()
@@ -55,6 +63,33 @@ def approve(action_id: ActionId, body: Approver):
 @router.post("/approvals/{action_id}/reject", dependencies=protected)
 def reject(action_id: ActionId, body: Approver):
     return _decide(action_id, "rejected", body.approver)
+
+
+@router.post("/approvals/{action_id}/recheck", dependencies=protected)
+def recheck(action_id: ActionId, body: Approver):
+    """Give a stuck refund back to the worker, which asks the provider before it pays."""
+    with db.connection() as conn:
+        action = conn.execute(
+            "UPDATE actions SET state = 'unknown', attempts = 0, next_attempt_at = now(),"
+            " updated_at = now() WHERE id = %s AND kind = 'refund' AND state = 'stuck'"
+            " RETURNING *",
+            (action_id,),
+        ).fetchone()
+        if action:
+            audit.record(
+                conn, action["tenant"], f"human:{body.approver}", "refund_recheck",
+                inputs={"from_state": "stuck", "order_id": action["order_id"],
+                        "amount_bdt": action["amount_bdt"]},
+                outputs={"state": "unknown"}, policy_version=action["policy_version"],
+                event_id=action["event_id"], action_id=action_id,
+            )
+            return {"id": action_id, "state": "unknown"}
+        current = conn.execute(
+            "SELECT state FROM actions WHERE id = %s AND kind = 'refund'", (action_id,)
+        ).fetchone()
+    if current is None:
+        raise HTTPException(404, "no such refund")
+    raise HTTPException(409, {"message": "this refund is not stuck", "state": current["state"]})
 
 
 def _decide(action_id, state, name):
@@ -133,10 +168,10 @@ async function call(path, body) {
   const data = await response.json();
   if (response.ok) return data;
   const detail = data.detail;
-  if (response.status === 409) {
+  if (response.status === 409 && detail.decided_by) {
     throw new Error(`Already ${detail.state}, decided by ${detail.decided_by}.`);
   }
-  throw new Error(typeof detail === "string" ? detail : "Please check the form.");
+  throw new Error(typeof detail === "string" ? detail : detail.message || "Please check the form.");
 }
 
 async function show(note = "") {
@@ -157,20 +192,21 @@ function row(refund) {
   ];
   for (const text of cells) tr.insertCell().textContent = text;  // never as HTML
   const last = tr.insertCell();
+  const buttons = refund.state === "stuck"
+    ? [["Check again", "recheck"]] : [["Approve", "approve"], ["Reject", "reject"]];
   if (refund.state === "stuck") {
-    last.textContent = `Stuck after ${refund.attempts} attempts (${refund.last_error}). `
-      + "Check with the payment provider.";
-    return tr;
+    last.append(`Stuck after ${refund.attempts} attempts (${refund.last_error}). `);
   }
-  for (const [label, verb] of [["Approve", "approve"], ["Reject", "reject"]]) {
+  for (const [label, verb] of buttons) {
     const button = document.createElement("button");
     button.textContent = label;
     button.onclick = async () => {
-      for (const b of last.children) b.disabled = true;  // one click, one decision
+      for (const b of last.querySelectorAll("button")) b.disabled = true;  // one click only
       let note;
       try {
         const done = await call(`/approvals/${refund.id}/${verb}`, {approver: $("#name").value});
-        note = `${refund.order_id} ${done.state}.`;
+        note = verb === "recheck" ? `${refund.order_id} will be checked again.`
+          : `${refund.order_id} ${done.state}.`;
       } catch (error) { note = error.message; }
       await show(note).catch((error) => { $("#message").textContent = error.message; });
     };
