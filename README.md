@@ -93,6 +93,13 @@ Tests and evaluation run as in [ci.yml](.github/workflows/ci.yml). Both wipe `TE
 - [Live replay](docs/live_replay.txt)
 - [Rollback proof](docs/rollback_proof.md)
 
+## Part B
+
+- [Architecture for 200 brands](docs/architecture.md)
+- [Code review of pr/refund.py](docs/code_review.md)
+- [Team plan](docs/team_plan.md)
+- [Message to the head of operations](docs/client_message.md)
+
 ## Not built yet and known limits
 
 - One approver token covers all brands; the approver's name is typed, not verified.
@@ -104,4 +111,19 @@ Tests and evaluation run as in [ci.yml](.github/workflows/ci.yml). Both wipe `TE
 
 ## AI tools used and where they were wrong
 
-TODO-AI-SECTION
+**Tools**
+- **Claude (claude.ai, Claude Opus 5.5):** planning, reviewing every step against the brief, writing the prompts for Claude Code, the postmortem and the Part B documents.
+- **Claude Code:** wrote the code, with Sonnet 5.6 for most steps and Opus 5.6 for the refund worker, approvals and crash recovery.
+- **Gemini 3.1 Flash-Lite and Groq `openai/gpt-oss-20b`:** inside the running service, to read messages and word policy answers.
+
+I reviewed every step before moving on. These are the places where an AI got it wrong, and how each was caught.
+
+1. **The models invented facts in replies.** Gemini told a customer a pending refund had "already been processed", and told the e08 sender about a store policy that doesn't exist. Groq once answered a customer with the single word "human". *Caught by* running the sample messages against the real models. *Fix:* every action reply now comes from a template. The model only words answers to return and policy questions, and code checks those before sending.
+2. **My first spec sent every refund request to a person, even for unpaid cash-on-delivery orders.** Sample e07 would have queued a refund for money nobody paid. *Caught by* Claude Code, which flagged it. *Fix:* code now answers "nothing was paid" for those orders.
+3. **"One open handover per customer" wasn't enforced.** Claude Code relied on the idempotency key, so a second request for a human opened a second ticket. *Caught in* my code review. *Fix:* a database rule now allows one open handover per customer.
+4. **A later step overwrote a safety rule.** Claude Code replaced the strict rule in `CLAUDE.md` (the model words only policy answers) with a looser sentence from an earlier instruction. *Caught in* review. *Fix:* restored.
+5. **A slow earlier message could be skipped.** The first ordering design waited only 2 seconds for an earlier message, so a slow "cancel" could be marked out of date. *Caught in* review. *Fix:* if the earlier message has already arrived, the service waits for it, up to 20 seconds.
+6. **A retried duplicate could be lost.** A duplicate that arrived while the original was still running got HTTP 200 "working on it", so a sender could stop retrying. *Caught by* Claude Code, which flagged it. *Fix:* it now gets 503 with `Retry-After`.
+7. **The keyword fallback misread the language.** It took one word, "taka", as a sign of Banglish and answered an English message in Banglish. *Caught by* the evaluation. *Fix:* it now needs two Banglish words.
+8. **CI uploaded an old evaluation report** as the new one. *Caught by* reading the first CI run. *Fix:* the workflow uploads only the report the run wrote.
+9. **Claude added two subtotals wrongly in the postmortem draft** (BDT 8,960 and 7,550 instead of 8,860 and 7,650). *Caught by* re-adding them against the log before sending.
