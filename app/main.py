@@ -29,6 +29,7 @@ def background(stop):
 
 @asynccontextmanager
 async def lifespan(app):
+    logging.getLogger("uvicorn.error").info("LLM_MODE=%s", llm.mode())
     stop = threading.Event()
     worker = threading.Thread(target=background, args=(stop,), daemon=True)
     worker.start()
@@ -52,7 +53,7 @@ class Event(BaseModel):
 
 @app.get("/health")
 def health():
-    return {"status": "ok"}
+    return {"status": "ok", "llm_mode": llm.mode()}
 
 
 @app.post("/webhook")

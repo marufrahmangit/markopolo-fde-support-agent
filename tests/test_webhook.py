@@ -172,4 +172,5 @@ def test_bad_requests(client, change, status):
 def test_missing_field_and_health(client):
     event = {k: v for k, v in E01.items() if k != "seq"}
     assert client.post("/webhook", json=event).status_code == 422
-    assert client.get("/health").json() == {"status": "ok"}
+    health = client.get("/health").json()
+    assert health["status"] == "ok" and health["llm_mode"] in ("live", "off")

@@ -348,11 +348,25 @@ class LLM:
                 self._skip_until[name] = now + BREAKER_SKIP_S
 
 
-default = LLM([Gemini(), Groq()])
+def mode():
+    """LLM_MODE: "live" asks the providers, "off" uses only the rules and templates."""
+    value = (os.getenv("LLM_MODE") or "live").strip().lower()
+    if value not in ("live", "off"):  # a typo must not silently turn the providers on
+        raise ValueError('LLM_MODE must be "live" or "off"')
+    return value
+
+
+def configured_providers():
+    return [] if mode() == "off" else [Gemini(), Groq()]
+
+
+default = LLM(configured_providers())
 
 
 def check():
     """One tiny call to each provider. Returns True if all answer."""
+    if not default.providers:
+        print("LLM_MODE=off: no provider is called")
     healthy = True
     for provider in default.providers:
         started = time.monotonic()

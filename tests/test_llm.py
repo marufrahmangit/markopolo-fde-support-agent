@@ -8,7 +8,7 @@ import pytest
 from app import db
 from app.actions import OUTCOMES
 from app.agent import handle_event, template_reply
-from app.llm import LLM, Gemini, Groq, log_call
+from app.llm import LLM, Gemini, Groq, configured_providers, log_call
 from app.policies import DHAKA
 
 FACTS = {"intent": "policy_question", "returns": True, "return_days": 7, "sealed_only": True}
@@ -314,3 +314,17 @@ def test_both_real_providers():
         assert (result.language, result.intent, result.order_id) == (
             "banglish", "order_status", "ORD-2001"
         )
+
+
+@pytest.mark.parametrize("value, names", [
+    ("", ["gemini", "groq"]), ("live", ["gemini", "groq"]), ("off", []),
+])
+def test_llm_mode_chooses_the_providers(monkeypatch, value, names):
+    monkeypatch.setenv("LLM_MODE", value)
+    assert [p.name for p in configured_providers()] == names
+
+
+def test_unknown_llm_mode_is_refused(monkeypatch):
+    monkeypatch.setenv("LLM_MODE", "of")
+    with pytest.raises(ValueError):
+        configured_providers()
