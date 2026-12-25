@@ -169,10 +169,11 @@ REPLIES = {
     "order_status": _t("Order {order_id} ({item}, BDT {total_bdt}): {status}.",
                        "Order {order_id} ({item}, BDT {total_bdt}): {status}.",
                        "অর্ডার {order_id} ({item}, BDT {total_bdt}): {status}।"),
+    # the number the customer typed is not repeated: it may be somebody else's order
     "order_not_found": _t(
-        "We could not find order {order_id} for this phone number. Please check the number.",
-        "Ei phone number e {order_id} order ta pai nai. Order number ta check korun.",
-        "এই ফোন নম্বরে {order_id} অর্ডারটি পাওয়া যায়নি। অর্ডার নম্বরটি দেখে নিন।"),
+        "We could not find that order for this phone number. Please check the order number.",
+        "Ei phone number e oi order ta pai nai. Order number ta check korun.",
+        "এই ফোন নম্বরে সেই অর্ডারটি পাওয়া যায়নি। অর্ডার নম্বরটি দেখে নিন।"),
     "ask_which_order": _t(
         "Which order do you mean? Please send the order number: {orders}",
         "Kon order er kotha bolchen? Order number ta pathan: {orders}",

@@ -55,7 +55,7 @@ class Gemini:
             return {"thinkingBudget": 128 if "pro" in self.model else 0}
         return {"thinkingLevel": "low" if "pro" in self.model else "minimal"}
 
-    def complete(self, system, user):
+    def complete(self, system, user, max_tokens=1024):
         response = self.client.post(
             "https://generativelanguage.googleapis.com/v1beta/models/"
             f"{self.model}:generateContent",
@@ -65,7 +65,7 @@ class Gemini:
                 "contents": [{"role": "user", "parts": [{"text": user}]}],
                 "generationConfig": {
                     "responseMimeType": "application/json",
-                    "maxOutputTokens": 1024,
+                    "maxOutputTokens": max_tokens,
                     "thinkingConfig": self._thinking(),
                 },
             },
@@ -88,7 +88,7 @@ class Groq:
         self.price_out = float(os.getenv("GROQ_PRICE_OUT") or 0.30)
         self.client = client or httpx.Client(timeout=GROQ_TIMEOUT_S)
 
-    def complete(self, system, user):
+    def complete(self, system, user, max_tokens=1024):
         body = {
             "model": self.model,
             "messages": [
@@ -96,7 +96,7 @@ class Groq:
                 {"role": "user", "content": user},
             ],
             "response_format": {"type": "json_object"},
-            "max_completion_tokens": 1024,
+            "max_completion_tokens": max_tokens,
             "temperature": 0,
         }
         if "gpt-oss" in self.model:

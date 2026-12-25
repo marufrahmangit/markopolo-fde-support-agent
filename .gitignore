@@ -6,4 +6,5 @@ __pycache__/
 .pytest_cache/
 *.db
 reports/tmp/
+eval/redteam_failures.jsonl
 .vscode/

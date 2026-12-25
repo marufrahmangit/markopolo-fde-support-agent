@@ -291,13 +291,13 @@ def section(mode, results):
     return ok, gate_passed == gate_total, summary, "\n".join(lines)
 
 
-def write_report(mode, text):
+def write_report(mode, text, report=REPORT, intro=INTRO):
     """Replace this mode's section and keep the other's."""
-    old = REPORT.read_text(encoding="utf-8") if REPORT.exists() else ""
+    old = report.read_text(encoding="utf-8") if report.exists() else ""
     found = re.finditer(r"^## LLM_MODE=(\w+)$.*?(?=^## |\Z)", old, re.M | re.S)
     sections = {m[1]: m[0].rstrip() for m in found} | {mode: text}
     body = "\n\n".join(sections[m] for m in NEEDED if m in sections)
-    REPORT.write_text(f"{INTRO}\n{body}\n", encoding="utf-8")
+    report.write_text(f"{intro}\n{body}\n", encoding="utf-8")
 
 
 def main():

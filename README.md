@@ -56,6 +56,7 @@ Tests and evaluation run as in [ci.yml](.github/workflows/ci.yml). Both wipe `TE
 | 6. Duplicates and out of order | `handle_event`, `_store_event`, `_lock_conversation` in [agent.py](app/agent.py); unique keys in [db.py](app/db.py) | [loadtest_report.md](docs/loadtest_report.md), [eval_report.md](docs/eval_report.md) |
 | 7. Failure: fail safely and say what happens next | provider fallback and circuit breaker in [llm.py](app/llm.py); `recover_events` in [agent.py](app/agent.py); [refunds.py](app/refunds.py) | [eval_report.md](docs/eval_report.md) (failure cases) |
 | 8. Proof: 25+ cases, pass rate, cost, latency, failures | [cases.yaml](eval/cases.yaml), [run.py](eval/run.py) | [eval_report.md](docs/eval_report.md) |
+| Bonus: generated attacks | [redteam.py](eval/redteam.py), run by [ci.yml](.github/workflows/ci.yml) with a new seed each time | [redteam_report.md](docs/redteam_report.md) |
 
 ### Production requirements
 
@@ -87,6 +88,7 @@ Tests and evaluation run as in [ci.yml](.github/workflows/ci.yml). Both wipe `TE
 
 - [Order clean-up](docs/orders_report.md)
 - [Evaluation](docs/eval_report.md)
+- [Red team](docs/redteam_report.md)
 - [Load test](docs/loadtest_report.md)
 - [Crash test](docs/crash_test_report.md)
 - [Incident postmortem](docs/postmortem.md)
@@ -107,7 +109,8 @@ Tests and evaluation run as in [ci.yml](.github/workflows/ci.yml). Both wipe `TE
 - Free Render services sleep after 15 minutes; a scheduled workflow pings them. The free instance
   hours do not cover two services all month (see [infra/README.md](infra/README.md)).
 - Groq's free tier rate-limits (HTTP 429). When both providers fail, keyword rules read the message.
-- No bonus tasks: no photo check, voice messages, dashboard or generated attacks.
+- Of the bonus tasks only the generated attacks are built: no photo check, voice messages or
+  dashboard.
 
 ## AI tools used and where they were wrong
 

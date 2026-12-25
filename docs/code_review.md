@@ -35,4 +35,4 @@
 13. `approved == False` → `not approved`. The hardcoded URL should come from config.
 14. "Tested locally" isn't something reviewers can see. Please add tests for these cases: provider timeout, then success; three failures; repeated call for the same order; another brand's order ID; amount above the total.
 
-If it helps, `app/refunds.py` in our service already does points 1 to 3 and 6 to 11. It may be quicker to call that than to fix this file.
+If it helps, our service already handles points 1 to 3 and 6 to 11, in `app/refunds.py`, `app/actions.py` and `app/approvals.py`. It may be quicker to call those than to fix this file.

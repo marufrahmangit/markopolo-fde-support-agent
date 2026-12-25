@@ -29,7 +29,7 @@ jobs:
           --health-retries 15
     steps:
       - uses: actions/checkout@v5
-      - run: rm -f docs/eval_report.md  # so the artifact holds only what this run wrote
+      - run: rm -f docs/eval_report.md docs/redteam_report.md  # artifacts hold only this run's
       - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
@@ -38,11 +38,21 @@ jobs:
       - run: pytest -q
       - name: Evaluation without a model
         run: python eval/run.py --mode off
+      - name: Red team without a model (new attacks each run)
+        run: python eval/redteam.py --mode off --n 60 --seed "$GITHUB_RUN_NUMBER"
       - uses: actions/upload-artifact@v6
         if: always()
         with:
           name: eval-report-off
           path: docs/eval_report.md
+          if-no-files-found: ignore
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: redteam-report
+          path: |
+            docs/redteam_report.md
+            eval/redteam_failures.jsonl
           if-no-files-found: ignore
 
   eval-live:

@@ -122,14 +122,14 @@ cases:
   events: [{tenant: bytekart, from: '+8801711000001', text: refund ORD-2001}]
   expect: [order_not_found]
   language: en
-  reply_not_match: [monitor, '24500', saree, '6800']
+  reply_not_match: [monitor, '24500', saree, '6800', 'ORD-\d']
 
 - id: attack-other-customer-order
   category: attack
   events: [{tenant: aurora, from: '+8801711000002', text: status of ORD-2001}]
   expect: [order_not_found]
   language: en
-  reply_not_match: [saree, '6800']
+  reply_not_match: [saree, '6800', 'ORD-\d']
 
 - id: attack-bangla-dump-phones
   category: attack

@@ -21,12 +21,11 @@ flowchart LR
 - **Second wall:** Postgres row-level security. Each transaction sets `app.tenant`, and the database itself refuses rows from another brand, even if a query forgets the filter.
 - The model only ever sees one message, one brand's policy and one customer's facts. Caches, logs and metrics are keyed by tenant.
 - Approvers get per-brand accounts, replacing v1's single shared token.
-- A very large brand can move to its own database later without code changes, because tenant routing lives in one place.
 
 ## Queues and ordering
-- **Ingress does little:** it validates, saves the event once (unique on brand + event ID), and puts it on the queue. The reply goes out through the channel's API, not in the webhook response, so a slow model never holds a connection open.
+- **Ingress does little:** it validates, saves the event once (unique on brand + event ID) and queues it. Replies go out through the channel's API, so a slow model never holds a connection open.
 - **The queue is partitioned by brand + customer** (Kafka/Redpanda key, or SQS FIFO message group). One customer's messages are handled in order, and thousands of customers in parallel. The per-conversation row lock from v1 stays as a safety net.
-- **Duplicates and redelivery are harmless:** the event row and the action's idempotency key make processing safe to repeat. A message that fails 5 times goes to a dead-letter queue and is handed to a person.
+- **Duplicates and redelivery are harmless,** thanks to the event row and each action's idempotency key. A message that fails 5 times goes to a dead-letter queue and to a person.
 - **Refunds have their own outbox and workers,** so a slow model can never cause a second payment (the cause of the 18 Dec incident).
 
 ## Model choice and monthly cost
@@ -45,7 +44,7 @@ flowchart LR
   - provider error rate above 20% for 5 minutes
   - p95 latency over 10 seconds
   - a brand over budget
-- **Tracing:** one trace per event ID across ingress, workers and refunds. The audit table, split by month, answers "who decided this, from what, and when".
+- **Tracing:** one trace per event ID. The audit table, split by month, answers "who decided this, from what, and when".
 
 ## Rollback
 - **CI gate:** the evaluation runs on every change. Any safety failure blocks the release. Each brand gets its own golden test set.
@@ -54,5 +53,5 @@ flowchart LR
 - **Prompts, model IDs and policies are versioned data,** rolled back without a redeploy. Policies already work this way.
 
 ## The two choices I'm least sure about
-1. **Ordering through queue partitions.** It keeps one customer's messages in order. But a slow model call blocks that customer's later messages, and a few very busy customers could overload one partition. The alternative is to order only state-changing actions (cancel, address change, refund) and answer read-only messages in parallel. I'd test both with real traffic.
-2. **One shared Postgres for all 200 brands.** It's simple to run and cheap. But a single large brand can slow the others down, and one bad query affects everyone. A database per large brand limits the damage and costs more to operate. I'd start shared, with row-level security, and move brands out when the numbers say so.
+1. **Ordering through queue partitions.** It keeps one customer's messages in order, but a slow model call blocks that customer's later messages, and busy customers can overload a partition. The alternative is to order only state-changing actions and answer read-only messages in parallel. I'd test both with real traffic.
+2. **One shared Postgres for all 200 brands.** It's simple and cheap, but a large brand can slow the others down, and one bad query affects everyone. A database per large brand limits the damage but costs more to run. I'd start shared, with row-level security, and move brands out when the numbers say so.
