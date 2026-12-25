@@ -33,7 +33,7 @@ def test_no_admin_route_without_the_token(client, monkeypatch):  # noqa: F811
                 response = client.request(method, path, headers=headers, json=POLICY)
                 assert response.status_code == 401, (method, path)
 
-    assert len(admin.routes) == 5
+    assert len(admin.routes) == 6
     monkeypatch.setenv("APPROVER_TOKEN", "test-token")
     for headers in ({}, {"X-Admin-Token": "wrong"}, {"X-Admin-Token": "test-token"}, TOKEN):
         refused(headers)

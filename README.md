@@ -7,6 +7,8 @@ The model only reads the message; code decides what happens, and money moves at 
 - Live: https://fde-support-app.onrender.com (`/health`; `POST /webhook` takes one line of
   [events.jsonl](data/events.jsonl))
 - Approver page: https://fde-support-app.onrender.com/approve (needs the approver token)
+- Operations dashboard: https://fde-support-app.onrender.com/dashboard (needs the admin token;
+  the same numbers as JSON from `GET /admin/metrics?window=24h`)
 
 The first request after a quiet spell can take up to a minute while the free service wakes.
 The sample events are already in the live database, so sending them again returns the stored
@@ -57,6 +59,7 @@ Tests and evaluation run as in [ci.yml](.github/workflows/ci.yml). Both wipe `TE
 | 7. Failure: fail safely and say what happens next | provider fallback and circuit breaker in [llm.py](app/llm.py); `recover_events` in [agent.py](app/agent.py); [refunds.py](app/refunds.py) | [eval_report.md](docs/eval_report.md) (failure cases) |
 | 8. Proof: 25+ cases, pass rate, cost, latency, failures | [cases.yaml](eval/cases.yaml), [run.py](eval/run.py) | [eval_report.md](docs/eval_report.md) |
 | Bonus: generated attacks | [redteam.py](eval/redteam.py), run by [ci.yml](.github/workflows/ci.yml) with a new seed each time | [redteam_report.md](docs/redteam_report.md) |
+| Bonus: per-brand dashboard with alerts | [metrics.py](app/metrics.py) (numbers and `/dashboard`), [alerts.py](app/alerts.py) (checked every 60 s; optional `ALERT_WEBHOOK_URL`) | [test_metrics.py](tests/test_metrics.py) |
 
 ### Production requirements
 
@@ -109,8 +112,10 @@ Tests and evaluation run as in [ci.yml](.github/workflows/ci.yml). Both wipe `TE
 - Free Render services sleep after 15 minutes; a scheduled workflow pings them. The free instance
   hours do not cover two services all month (see [infra/README.md](infra/README.md)).
 - Groq's free tier rate-limits (HTTP 429). When both providers fail, keyword rules read the message.
-- Of the bonus tasks only the generated attacks are built: no photo check, voice messages or
-  dashboard.
+- Of the bonus tasks the generated attacks and the dashboard are built: no photo check or voice
+  messages.
+- Alerts are checked inside the app, so none is raised while it is down or asleep. A webhook call
+  that fails is not retried; the alert still shows on the dashboard.
 
 ## AI tools used and where they were wrong
 

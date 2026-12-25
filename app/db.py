@@ -115,6 +115,17 @@ CREATE TABLE IF NOT EXISTS llm_calls (
     cost_usd numeric(12, 8) NOT NULL DEFAULT 0
 );
 
+CREATE TABLE IF NOT EXISTS alerts (
+    id bigserial PRIMARY KEY,
+    tenant text NOT NULL,
+    kind text NOT NULL,
+    message text NOT NULL,
+    opened_at timestamptz NOT NULL DEFAULT now(),
+    resolved_at timestamptz
+);
+CREATE UNIQUE INDEX IF NOT EXISTS one_open_alert_per_kind ON alerts (tenant, kind)
+    WHERE resolved_at IS NULL;
+
 -- insert-only
 CREATE TABLE IF NOT EXISTS audit (
     id bigserial PRIMARY KEY,

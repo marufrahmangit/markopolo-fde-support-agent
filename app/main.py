@@ -1,19 +1,22 @@
 """FastAPI application entry point and HTTP routes."""
 import logging
 import os
+import re
 import threading
 from contextlib import asynccontextmanager
+from datetime import datetime, timezone
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, FastAPI, HTTPException
 from pydantic import AwareDatetime, BaseModel, Field, StringConstraints
 
-from app import actions, agent, approvals, audit, db, llm, policies, refunds
+from app import actions, agent, alerts, approvals, audit, db, llm, metrics, policies, refunds
 from app.orders import TENANTS, normalise_phone
 
 WORKER_EVERY_S = 1
 HEALTH_DB_TIMEOUT_S = 2  # answer the health check even if the database does not
 NO_NUL = r"^[^\x00]*$"  # Postgres text cannot hold that character
+WINDOW_UNIT_S = {"m": 60, "h": 3600, "d": 86400}
 
 
 def background(stop):
@@ -36,6 +39,7 @@ async def lifespan(app):
     stop = threading.Event()
     workers = [threading.Thread(target=background, args=(stop,), daemon=True)
                for _ in range(int(os.getenv("REFUND_WORKERS") or 3))]
+    workers.append(threading.Thread(target=alerts.watch, args=(stop,), daemon=True))
     for worker in workers:
         worker.start()
     yield
@@ -46,6 +50,7 @@ async def lifespan(app):
 
 app = FastAPI(lifespan=lifespan)
 app.include_router(approvals.router)
+app.include_router(metrics.router)
 
 
 class Event(BaseModel):
@@ -147,6 +152,16 @@ def unfinished_actions(tenant: str | None = None, state: str | None = None):
     if state is not None and state not in actions.UNFINISHED:
         raise HTTPException(400, "state must be one of: " + ", ".join(actions.UNFINISHED))
     return actions.open_actions(tenant, state)
+
+
+@admin.get("/metrics")
+def tenant_metrics(window: str = "24h"):
+    found = re.fullmatch(r"([1-9][0-9]{0,3})([mhd])", window)
+    seconds = int(found[1]) * WINDOW_UNIT_S[found[2]] if found else 0
+    if not 0 < seconds <= 90 * 86400:
+        raise HTTPException(400, "window must look like 15m, 24h or 7d, at most 90d")
+    return {"window": window, "generated_at": datetime.now(timezone.utc),
+            "tenants": metrics.per_tenant(seconds), "alerts": alerts.open_alerts()}
 
 
 app.include_router(admin)
