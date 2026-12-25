@@ -81,6 +81,12 @@ def test_only_one_live_refund_per_order(database):
             conn.execute(insert, ("aurora", "pending"))
 
 
+def test_database_refuses_to_update_audit(database):
+    with pytest.raises(psycopg.errors.RaiseException, match="insert-only"):
+        with db.connection() as conn:
+            conn.execute("UPDATE audit SET actor = 'someone else'")
+
+
 def test_app_never_changes_audit_rows():
     forbidden = re.compile(
         r"\b(UPDATE|DELETE\s+FROM|TRUNCATE(\s+TABLE)?|DROP\s+TABLE)\s+(ONLY\s+)?(public\.)?audit\b",

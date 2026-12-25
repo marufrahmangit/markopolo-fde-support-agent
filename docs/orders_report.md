@@ -11,7 +11,7 @@
 
 ## Rejected
 
-- aurora ORD-1010 (line 182 of the file): exact duplicate row. The first copy was kept.
+- aurora ORD-1010 (line 182 of the file): exact duplicate row. The first row for this order was kept.
 
 ## Could not decide
 

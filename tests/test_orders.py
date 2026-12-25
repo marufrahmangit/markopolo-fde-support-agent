@@ -82,3 +82,23 @@ def test_same_order_id_in_two_tenants(result):
     aurora, bytekart = by_key["aurora", "ORD-2001"], by_key["bytekart", "ORD-2001"]
     assert aurora.phone != bytekart.phone
     assert aurora.item != bytekart.item
+
+
+def test_conflicting_rows_keep_the_first(tmp_path):
+    path = tmp_path / "orders.csv"
+    path.write_text(
+        "order_id,tenant,phone,item,qty,total_bdt,order_date,status,payment\n"
+        "ORD-1,aurora,01711000001,Jamdani saree,1,6800,2026-12-01,placed,card\n"
+        "ORD-1,aurora,01711000002,Jamdani saree,1,6800,2026-12-01,shipped,card\n"
+        "ORD-1,bytekart,01711000003,Power bank,1,1600,2026-12-01,placed,COD\n",
+        encoding="utf-8",
+    )
+    result = clean_orders(path)
+
+    assert [(o.tenant, o.phone, o.status, o.review_reasons) for o in result.orders] == [
+        ("aurora", "+8801711000001", "placed", ["conflicting rows"]),
+        ("bytekart", "+8801711000003", "placed", []),
+    ]
+    assert [(r.line, r.reason) for r in result.rejected] == [
+        (3, "conflicting row, needs a person")
+    ]

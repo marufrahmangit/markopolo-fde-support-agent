@@ -102,18 +102,22 @@ CREATE TABLE IF NOT EXISTS audit (
     event_id text,
     action_id bigint
 );
+
+CREATE OR REPLACE FUNCTION refuse_audit_change() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    RAISE EXCEPTION 'audit is insert-only';
+END
+$$;
+CREATE OR REPLACE TRIGGER audit_insert_only BEFORE UPDATE OR DELETE ON audit
+    FOR EACH STATEMENT EXECUTE FUNCTION refuse_audit_change();
 """
 
-UPSERT_ORDER = """
+# existing orders are left alone: the database holds their live state
+INSERT_ORDER = """
 INSERT INTO orders (tenant, order_id, phone, item, qty, total_bdt, order_date, status,
                     payment, needs_review, review_reasons, fixes)
 VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
-ON CONFLICT (tenant, order_id) DO UPDATE SET
-    phone = EXCLUDED.phone, item = EXCLUDED.item, qty = EXCLUDED.qty,
-    total_bdt = EXCLUDED.total_bdt, order_date = EXCLUDED.order_date,
-    status = EXCLUDED.status, payment = EXCLUDED.payment,
-    needs_review = EXCLUDED.needs_review, review_reasons = EXCLUDED.review_reasons,
-    fixes = EXCLUDED.fixes, updated_at = now()
+ON CONFLICT (tenant, order_id) DO NOTHING
 """
 
 _pools = {}
@@ -140,7 +144,7 @@ def load_orders(csv_path=ORDERS_CSV):
         for o in clean_orders(csv_path).orders
     ]
     with connection() as conn:
-        conn.cursor().executemany(UPSERT_ORDER, rows)
+        conn.cursor().executemany(INSERT_ORDER, rows)
 
 
 def init():

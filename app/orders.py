@@ -69,18 +69,24 @@ def clean_orders(csv_path):
     with open(csv_path, newline="", encoding="utf-8-sig") as f:
         rows = list(csv.DictReader(f))
 
-    unique, rejected, seen = [], [], set()
+    unique, rejected, seen, kept, conflicting = [], [], set(), set(), set()
     for line, row in enumerate(rows, start=2):  # line 1 is the header
-        content = tuple(row.values())
+        content, key = tuple(row.values()), (row["tenant"], row["order_id"])
         if content in seen:
             rejected.append(Rejected(line, row, "exact duplicate row"))
+        elif key in kept:
+            rejected.append(Rejected(line, row, "conflicting row, needs a person"))
+            conflicting.add(key)
         else:
-            seen.add(content)
+            kept.add(key)
             unique.append(row)
+        seen.add(content)
 
     prices = _unit_prices(unique)
     orders = [_clean_row(row, prices.get(row["item"])) for row in unique]
-    _flag_conflicting_rows(orders)
+    for order in orders:
+        if (order.tenant, order.order_id) in conflicting:
+            order.review_reasons.append("conflicting rows")
     _flag_possible_duplicates(orders)
     return CleanResult(len(rows), orders, rejected)
 
@@ -137,16 +143,6 @@ def _clean_row(row, unit_price):
     return order
 
 
-def _flag_conflicting_rows(orders):
-    groups = defaultdict(list)
-    for order in orders:
-        groups[order.tenant, order.order_id].append(order)
-    for group in groups.values():
-        if len(group) > 1:
-            for order in group:
-                order.review_reasons.append("conflicting rows")
-
-
 def _flag_possible_duplicates(orders):
     groups = defaultdict(list)
     for order in orders:
@@ -172,7 +168,7 @@ def _explain(order, reason):
     if reason == "missing status":
         return "the file does not say what stage the order has reached"
     if reason == "conflicting rows":
-        return "the file has two different versions of this order"
+        return "the file has different versions of this order, and only the first was kept"
     if reason.startswith("possible duplicate of "):
         other = reason.removeprefix("possible duplicate of ")
         return f"may be the same purchase as {other} (same phone, item, quantity and date)"
@@ -205,7 +201,7 @@ def build_report(result):
     for bad in result.rejected:
         lines.append(
             f"- {bad.row['tenant']} {bad.row['order_id']} (line {bad.line} of the file): "
-            f"{bad.reason}. The first copy was kept."
+            f"{bad.reason}. The first row for this order was kept."
         )
     lines += ["", "## Could not decide", ""]
     for order in review:
