@@ -93,6 +93,22 @@ CREATE UNIQUE INDEX IF NOT EXISTS one_live_refund_per_order ON actions (tenant, 
 CREATE UNIQUE INDEX IF NOT EXISTS one_open_handover_per_customer ON actions (tenant, phone)
     WHERE kind = 'handover' AND state = 'open';
 
+CREATE TABLE IF NOT EXISTS llm_calls (
+    id bigserial PRIMARY KEY,
+    at timestamptz NOT NULL DEFAULT now(),
+    tenant text,
+    event_id text,
+    provider text NOT NULL,
+    model text NOT NULL,
+    purpose text NOT NULL CHECK (purpose IN ('extract', 'reply')),
+    ok boolean NOT NULL,
+    error text,
+    latency_ms int NOT NULL,
+    input_tokens int NOT NULL DEFAULT 0,
+    output_tokens int NOT NULL DEFAULT 0,
+    cost_usd numeric(12, 8) NOT NULL DEFAULT 0
+);
+
 -- insert-only
 CREATE TABLE IF NOT EXISTS audit (
     id bigserial PRIMARY KEY,
@@ -160,7 +176,7 @@ def init():
 
 
 def row_counts():
-    tables = ("orders", "policies", "events", "conversations", "actions", "audit")
+    tables = ("orders", "policies", "events", "conversations", "actions", "llm_calls", "audit")
     with connection() as conn:
         return {t: conn.execute(f"SELECT count(*) AS n FROM {t}").fetchone()["n"] for t in tables}
 

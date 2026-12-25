@@ -14,7 +14,7 @@ NEEDS_ORDER = CHANGES | {"order_status"}
 OUTCOMES = (
     "order_status", "order_not_found", "ask_which_order", "no_orders", "cancelled",
     "cancel_not_allowed", "address_changed", "ask_address", "address_not_allowed",
-    "refund_pending_approval", "refund_already_requested", "handed_over",
+    "refund_pending_approval", "refund_already_requested", "nothing_paid", "handed_over",
     "stale_not_acted", "answer_from_policy",
 )
 
@@ -170,6 +170,9 @@ def _change_address(request, order, new_address):
 
 
 def _request_refund(request, order):
+    # cash on delivery is paid at the door; an unknown status is left for a person to judge
+    if order["payment"] == "COD" and order["status"] not in ("delivered", "unknown"):
+        return Decision("nothing_paid", order=order, facts=_facts(order))
     photo = bool(request.rules.get("photo_required"))
     existing = _live_refund(request, order["order_id"])
     action = None

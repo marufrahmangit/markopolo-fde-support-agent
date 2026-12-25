@@ -8,6 +8,13 @@ from psycopg.conninfo import conninfo_to_dict, make_conninfo
 from app import db
 
 
+def pytest_collection_modifyitems(config, items):
+    if config.getoption("-m") != "live":
+        for item in items:
+            if item.get_closest_marker("live"):
+                item.add_marker(pytest.mark.skip(reason="run with: pytest -m live"))
+
+
 @pytest.fixture(scope="session")
 def test_url():
     url = os.environ.get("TEST_DATABASE_URL")

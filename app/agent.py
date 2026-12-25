@@ -1,6 +1,11 @@
 """Orchestration of one incoming event, and the rules used when no LLM is available."""
 import re
 
+from app import audit, db
+from app.actions import decide
+from app.policies import current_policy
+
+BANGLA_DIGITS = str.maketrans("০১২৩৪৫৬৭৮৯", "0123456789")
 BANGLISH_WORDS = {"amar", "ami", "taka", "ferot", "korbo", "chai", "ki", "kobe", "er", "ta",
                   "hobe", "ache"}
 
@@ -31,18 +36,43 @@ _INTENTS = (
 )
 
 
+def has_bangla(text):
+    return bool(re.search(r"[\u0980-\u09FF]", text))
+
+
 def detect_language(text):
-    if re.search(r"[\u0980-\u09FF]", text):
+    if has_bangla(text):
         return "bn"
     words = set(re.findall(r"[a-z]+", text.lower()))
     return "banglish" if words & BANGLISH_WORDS else "en"
 
 
+def order_ids(text):
+    """Every ORD-1234 written in the text, in order."""
+    found = re.findall(r"(?<![a-z])ord-[0-9]{4}(?![0-9])", text.translate(BANGLA_DIGITS), re.I)
+    return [order_id.upper() for order_id in found]
+
+
+def _plain(text):
+    return text.replace("’", "'").lower()
+
+
+def blocks_cancel(text):
+    """True if the message says not to cancel, or only asks whether it can."""
+    text = _plain(text)
+    return bool(re.search(_NEGATED_CANCEL, text) or re.search(_CANCEL_QUESTION, text))
+
+
+def address_after_label(text):
+    """The address in "address: ...", the form our templates ask for."""
+    found = re.search(r"(?:address|thikana|ঠিকানা|অ্যাড্রেস|এড্রেস)\s*:\s*(.+)", text, re.I | re.S)
+    return found.group(1).strip() if found else None
+
+
 def rules_intent(text):
     """(intent, order_id or None) from keywords only."""
-    text = text.replace("’", "'").lower()
-    found = re.search(r"\bord-\d{4}\b", text)
-    order_id = found.group().upper() if found else None
+    order_id = next(iter(order_ids(text)), None)
+    text = _plain(text)
     negated = re.search(_NEGATED_CANCEL, text)
     for intent, pattern in _INTENTS:
         if intent == "cancel" and negated:
@@ -168,6 +198,11 @@ REPLIES = {
         "We already handled a newer message from you, so we did nothing for this older one.",
         "Apnar porer message age-i dekha hoyeche, tai ei purono message e kichu kora hoy nai.",
         "আপনার পরের বার্তাটি আগেই দেখা হয়েছে, তাই এই পুরনো বার্তায় কিছু করা হয়নি।"),
+    "nothing_paid": _t(
+        "Order {order_id} is cash on delivery and you have not paid for it, "
+        "so there is nothing to refund.",
+        "Order {order_id} cash on delivery, apni ekhono taka den nai, tai refund er kichu nai.",
+        "অর্ডার {order_id} ক্যাশ অন ডেলিভারি, আপনি এখনো টাকা দেননি, তাই রিফান্ডের কিছু নেই।"),
     "answer_from_policy": _t(
         "We can help with order status, cancellation, address change and refunds.",
         "Order status, cancel, thikana change ar refund niye amra help korte pari.",
@@ -175,8 +210,11 @@ REPLIES = {
 }
 _OFFERS_A_PERSON = {
     "order_not_found", "no_orders", "cancel_not_allowed", "address_not_allowed",
-    "refund_already_requested", "stale_not_acted", "answer_from_policy",
+    "refund_already_requested", "stale_not_acted", "answer_from_policy", "nothing_paid",
 }
+CANCEL_HINT = _t('To cancel it, write "cancel {order_id}".',
+                 'Cancel korte "cancel {order_id}" likhe pathan.',
+                 'বাতিল করতে "cancel {order_id}" লিখে পাঠান।')
 
 
 def _return_parts(facts):
@@ -202,6 +240,8 @@ def template_reply(outcome, facts, language):
         parts.append(REASONS[facts["reason"]])
     if outcome == "cancelled":
         parts.append(REFUNDS[facts["refund"]])
+    if outcome == "nothing_paid" and facts.get("status") != "cancelled":
+        parts.append(CANCEL_HINT)
     if outcome == "refund_pending_approval" and facts.get("photo_required"):
         parts.append(PHOTO)
     if outcome in _OFFERS_A_PERSON or facts.get("status") == "unknown":
@@ -218,3 +258,23 @@ def template_reply(outcome, facts, language):
     if "sale_items_now" in facts:
         values["items"] = ", ".join(facts["sale_items_now"])
     return " ".join(part[language].format(**values) for part in parts)
+
+
+# --- one incoming event ---
+
+def handle(llm, tenant, phone, event_id, text, sent_at, stale=False):
+    """Read the message, decide in code, then word the reply. Returns (reply, decision)."""
+    reading = llm.extract(text, tenant=tenant, event_id=event_id)
+    # a number the customer wrote is never dropped, or another order could be acted on
+    order_id = reading.order_id or next(iter(order_ids(text)), None)
+    with db.connection() as conn:
+        audit.record(conn, tenant, reading.source, "message_read", inputs={"text": text},
+                     outputs=reading.model_dump(), event_id=event_id)
+        decision = decide(conn, tenant, phone, reading.intent, order_id, reading.new_address,
+                          sent_at, stale, event_id)
+        policy = current_policy(tenant, sent_at, conn)
+    reply = llm.write_reply(
+        reading.language, decision.outcome, decision.facts, policy["body"] if policy else "",
+        text, tenant=tenant, event_id=event_id, rules=policy["rules"] if policy else None,
+    )
+    return reply, decision

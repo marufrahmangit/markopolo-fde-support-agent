@@ -159,6 +159,22 @@ def test_order_needing_review_is_not_changed(database):
         assert decision.facts["reason"] == "needs_review"
 
 
+def test_refund_of_unpaid_cash_on_delivery_order(database):
+    decision = run("greenleaf", "+8801711000001", "refund_request", "ORD-2003")
+    assert (decision.outcome, decision.action) == ("nothing_paid", None)
+    assert refunds() == []
+    assert "cancel ORD-2003" in template_reply(decision.outcome, decision.facts, "en")
+
+
+@pytest.mark.parametrize("status", ["delivered", "unknown"])
+def test_cash_on_delivery_refund_that_a_person_must_judge(database, status):
+    with db.connection() as conn:
+        conn.execute("UPDATE orders SET status = %s"
+                     " WHERE tenant = 'greenleaf' AND order_id = 'ORD-2003'", (status,))
+    decision = run("greenleaf", "+8801711000001", "refund_request", "ORD-2003")
+    assert decision.outcome == "refund_pending_approval"
+
+
 def test_without_a_policy_in_effect_nothing_is_changed(database):
     before_policy = datetime(2026, 10, 9, tzinfo=DHAKA)
     decision = run("bytekart", "+8801766126116", "cancel", "ORD-1005", now=before_policy)

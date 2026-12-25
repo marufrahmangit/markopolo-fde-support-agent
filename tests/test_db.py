@@ -67,6 +67,19 @@ def test_only_one_live_refund_per_order(database):
             conn.execute(insert, ("aurora", "pending"))
 
 
+def test_only_one_open_handover_per_customer(database):
+    insert = (
+        "INSERT INTO actions (tenant, phone, kind, state)"
+        " VALUES ('aurora', '+8801711000001', 'handover', %s)"
+    )
+    with db.connection() as conn:
+        conn.execute(insert, ("closed",))
+        conn.execute(insert, ("open",))
+    with pytest.raises(psycopg.errors.UniqueViolation):
+        with db.connection() as conn:
+            conn.execute(insert, ("open",))
+
+
 def test_database_refuses_to_update_audit(database):
     with pytest.raises(psycopg.errors.RaiseException, match="insert-only"):
         with db.connection() as conn:
