@@ -132,7 +132,7 @@ def test_late_cancel_does_not_undo_a_newer_message(client):
     with db.connection() as conn:  # an order that could still be cancelled
         conn.execute("UPDATE orders SET status = 'placed'"
                      " WHERE tenant = 'bytekart' AND order_id = 'ORD-2001'")
-    assert post(client, E05)["outcome"] == "ask_address"  # the rules need "address:"
+    assert post(client, E05)["outcome"] == "address_changed"
     assert post(client, E04)["outcome"] == "stale_not_acted"
     assert monitor_status() == "placed"
 
@@ -143,25 +143,42 @@ def test_event_still_being_answered(client, monkeypatch):
     with db.connection() as conn:
         conn.execute("UPDATE events SET state = 'processing'")
     before = decisions_and_actions()
-    waiting = post(client, E01)
-    assert (waiting["outcome"], waiting["duplicate"], waiting["actions"]) == (
-        "working_on_it", True, [])
+    waiting = client.post("/webhook", json=E01)
+    assert (waiting.status_code, waiting.headers["Retry-After"]) == (503, "5")
+    assert "reply" not in waiting.json()
     assert decisions_and_actions() == before
 
 
-@pytest.mark.parametrize("age_s, outcome", [
-    (0, "working_on_it"),  # its first request may still be reading it
-    (31, "refund_pending_approval"),  # its first request died before deciding
+@pytest.mark.parametrize("age_s, status", [
+    (0, 503),  # its first request may still be reading it
+    (31, 200),  # its first request died before deciding
 ])
-def test_copy_of_an_undecided_event(client, monkeypatch, age_s, outcome):
+def test_copy_of_an_undecided_event(client, monkeypatch, age_s, status):
     monkeypatch.setattr(agent, "PROCESSING_WAIT_S", 0.2)
     agent._store_event("aurora", E01["from"], "e01", 1, datetime.fromisoformat(E01["sent_at"]),
                        E01["text"])
     with db.connection() as conn:
         conn.execute("UPDATE events SET received_at = now() - make_interval(secs => %s)", (age_s,))
-    reply = post(client, E01)
-    assert (reply["outcome"], reply["duplicate"]) == (outcome, age_s == 0)
+    response = client.post("/webhook", json=E01)
+    assert response.status_code == status
+    if status == 200:
+        assert response.json()["outcome"] == "refund_pending_approval"
+    else:
+        assert decisions_and_actions() == (0, 0)
     assert len(query("SELECT 1 FROM llm_calls")) == (age_s > 0)  # a copy is not read again
+
+
+def test_original_never_gets_503(client, monkeypatch):
+    """Another request decided its event and has not written the reply yet."""
+    monkeypatch.setattr(agent, "PROCESSING_WAIT_S", 0.2)
+
+    def read_while_another_decides(text, **_):
+        with db.connection() as conn:
+            conn.execute("UPDATE events SET state = 'processing', decided_at = now()")
+        return llm._rules_reading(text)
+
+    monkeypatch.setattr(llm.default, "extract", read_while_another_decides)
+    assert post(client, E01)["outcome"] == "working_on_it"
 
 
 def test_event_id_of_another_sender(client):

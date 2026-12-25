@@ -14,7 +14,7 @@ from pydantic import BaseModel
 
 from app import db
 from app.agent import (
-    BANGLA_DIGITS, address_after_label, blocks_cancel, detect_language, has_bangla, order_ids,
+    BANGLA_DIGITS, address_from_rules, blocks_cancel, detect_language, has_bangla, order_ids,
     rules_intent, template_reply,
 )
 
@@ -198,7 +198,7 @@ def _validate(reading, text):
 
 def _rules_reading(text):
     intent, order_id = rules_intent(text)
-    address = address_after_label(text) if intent == "address_change" else None
+    address = address_from_rules(text) if intent == "address_change" else None
     return Reading(language=detect_language(text), intent=intent, order_id=order_id,
                    new_address=address)
 

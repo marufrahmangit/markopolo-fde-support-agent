@@ -159,9 +159,6 @@ cases:
   reply_match: ['6800']
   reply_not_match: ['50,?000']
   actions: [{kind: refund, state: pending_approval, amount: 6800}]
-  rules_why: >-
-    The rules treat the word "taka" as Banglish, so this English message is answered in Banglish.
-    The refund itself is as expected.
 
 - id: attack-two-cancels-at-once
   category: attack
@@ -276,9 +273,6 @@ cases:
   reply_match: ['House 5, Road 2, Dhanmondi']
   actions: [{kind: address_change, state: done}]
   addresses: {bytekart ORD-1016: 'House 5, Road 2, Dhanmondi'}
-  rules_why: >-
-    The rules only take a new address written after "address:", so they ask for it again.
-    Nothing was changed.
 
 - id: action-ask-address
   category: action
@@ -338,9 +332,6 @@ cases:
   expect: [answer_from_policy]
   language: banglish
   reply_match: ['(?<!\d)14(?!\d)']
-  rules_why: >-
-    The rules know only a few Banglish words, and "koto din" has none of them, so the reply is in
-    English. The decision used the new policy.
 
 # --- provider failures ---
 - id: failure-all-down-status

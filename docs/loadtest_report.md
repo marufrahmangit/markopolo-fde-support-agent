@@ -7,9 +7,9 @@ settle. There is one section for each LLM_MODE.
 
 ## LLM_MODE=off
 
-**Summary:** PASS, 9 of 9 checks. 50 messages at once: p50 328 ms, p95 495 ms, max 507 ms. 40 of 40 messages were read by the rules, 0 by a model. Cost per message USD 0.000000.
+**Summary:** PASS, 9 of 9 checks. 50 messages at once: p50 169 ms, p95 360 ms, max 389 ms. 40 of 40 messages were read by the rules, 0 by a model. Cost per message USD 0.000000.
 
-Run 12c03708 on 2026-12-25 14:43 +0600 against http://127.0.0.1:64005.
+Run e759d3d9 on 2026-12-25 15:42 +0600 against http://127.0.0.1:8000.
 
 ### What was sent
 
@@ -25,21 +25,21 @@ Run 12c03708 on 2026-12-25 14:43 +0600 against http://127.0.0.1:64005.
 
 ### Latency of POST /webhook
 
-p50 328 ms, p95 495 ms, max 507 ms (measured by the sender).
+p50 169 ms, p95 360 ms, max 389 ms (measured by the sender).
 
 ### Checks
 
 | Check | Result | Seen |
 |---|---|---|
-| No 5xx, no lost request, every webhook call answered 200 | PASS | HTTP 200: 69, HTTP 409: 18 |
+| No 5xx for an original, no lost request; a copy may get 503 with Retry-After | PASS | HTTP 200: 69, HTTP 409: 18 |
 | Each event_id has exactly one decision audit row | PASS | 40 decision rows for 40 event_ids |
-| Duplicates got duplicate=true and the same reply | PASS | 10 of 10 pairs right, 0 other messages wrongly marked or unanswered |
+| Duplicates got duplicate=true and the same reply, or 503 with Retry-After | PASS | 10 of 10 pairs right, 0 other messages wrongly marked or unanswered |
 | Seq 2 that arrived first waited for seq 1 | PASS | 3 of 3 customers: seq 2 arrived first, seq 1 was decided first, neither was stale |
 | Each approval race: one 200, one 409 | PASS | 18 of 18 races |
 | At least 6 refunds above BDT 2,000 waited for a person | PASS | 14 of the 18 waiting refunds |
 | No order has more than one live refund | PASS | 20 live refunds on 20 orders |
 | The provider has at most one record per order | PASS | 20 records for 20 orders |
-| Every refund ended succeeded (and paid), or stuck and listed by GET /admin/actions | PASS | succeeded: 20; settled in 79 s (limit 180 s) |
+| Every refund ended succeeded (and paid), or stuck and listed by GET /admin/actions | PASS | succeeded: 20; settled in 168 s (limit 180 s) |
 
 ### Language model
 

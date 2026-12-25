@@ -31,6 +31,7 @@ from app.orders import clean_orders  # noqa: E402
 REPORT = ROOT / "docs" / "loadtest_report.md"
 DUE = ["approved", "approved_auto", "sending", "retry_wait", "unknown"]
 SETTLE_S = 180
+RETRY = "503 Retry-After"  # allowed only for the copy of a message still being processed
 BIG_BDT = 2000
 TEXT = {
     "status": "Where is my order {}?",
@@ -129,9 +130,12 @@ async def call(app, statuses, method, url, **options):
     except httpx.HTTPError as problem:
         statuses.append((url.split("?")[0], type(problem).__name__))
         return 0, None
-    statuses.append((url.split("?")[0], response.status_code))
+    status = response.status_code
+    if status == 503 and "retry-after" in response.headers:
+        status = RETRY
+    statuses.append((url.split("?")[0], status))
     is_json = response.headers.get("content-type", "").startswith("application/json")
-    return response.status_code, response.json() if is_json else None
+    return status, response.json() if is_json else None
 
 
 async def send_all(app, statuses, early, rest):
@@ -197,9 +201,12 @@ def check(data):
     records = provider_records()
     decisions = query("SELECT id, event_id, outputs->>'outcome' AS outcome FROM audit"
                       " WHERE what = 'decision' AND event_id LIKE %s", like)
-    answers = defaultdict(list)
+    answers, retries = defaultdict(list), Counter()
     for message, status, body, _ in data["results"]:
-        answers[message["event_id"]].append(body if status == 200 else None)
+        if status == RETRY:
+            retries[message["event_id"]] += 1
+        else:
+            answers[message["event_id"]].append(body if status == 200 else None)
     checks = []
 
     def add(what, passed, seen):
@@ -207,8 +214,12 @@ def check(data):
 
     codes = Counter(code for _, code in data["statuses"])
     broken = [(url, code) for url, code in data["statuses"]
-              if not isinstance(code, int) or code >= 500 or (url == "/webhook" and code != 200)]
-    add("No 5xx, no lost request, every webhook call answered 200", not broken,
+              if not (url == "/webhook" and code == RETRY)
+              and (not isinstance(code, int) or code >= 500 or (url == "/webhook" and code != 200))]
+    # a 503 is for a copy only: the original of that event must still be answered
+    broken += [(e, RETRY) for e in retries
+               if not any(a and not a["duplicate"] for a in answers[e])]
+    add("No 5xx for an original, no lost request; a copy may get 503 with Retry-After", not broken,
         ", ".join(f"HTTP {code}: {n}" for code, n in sorted(codes.items(), key=str))
         + (f". Broken: {broken[:5]}" if broken else ""))
 
@@ -218,13 +229,13 @@ def check(data):
         f"{len(decisions)} decision rows for {len(ids)} event_ids"
         + (f". Wrong: {wrong[:5]}" if wrong else ""))
 
-    repeated = {e: a for e, a in answers.items() if len(a) == 2}
-    good = [e for e, (a, b) in repeated.items()
-            if a and b and a["reply"] == b["reply"]
-            and sorted([a["duplicate"], b["duplicate"]]) == [False, True]]
-    flagged_wrongly = [e for e, a in answers.items() if len(a) == 1 and (not a[0]
-                       or a[0]["duplicate"])]
-    add("Duplicates got duplicate=true and the same reply",
+    repeated = {e: a for e, a in answers.items() if len(a) + retries[e] == 2}
+    good = [e for e, a in repeated.items()
+            if all(a) and sorted(x["duplicate"] for x in a) == [False, True][:len(a)]
+            and len({x["reply"] for x in a}) == 1]
+    flagged_wrongly = [e for e, a in answers.items() if e not in repeated
+                       and (not a[0] or a[0]["duplicate"])]
+    add("Duplicates got duplicate=true and the same reply, or 503 with Retry-After",
         len(repeated) == 10 and len(good) == 10 and not flagged_wrongly,
         f"{len(good)} of {len(repeated)} pairs right, "
         f"{len(flagged_wrongly)} other messages wrongly marked or unanswered")

@@ -7,7 +7,9 @@ import pytest
 
 from app import db
 from app.actions import OUTCOMES, decide
-from app.agent import LANGUAGES, detect_language, rules_intent, template_reply
+from app.agent import (
+    LANGUAGES, address_from_rules, detect_language, rules_intent, template_reply,
+)
 from app.orders import find_order
 from app.policies import DHAKA
 
@@ -206,6 +208,29 @@ def test_language_of_sample_events():
     expected = {"e01": "banglish", "e03": "banglish", "e06": "banglish", "e09": "bn"}
     for event in EVENTS:
         assert detect_language(event["text"]) == expected.get(event["event_id"], "en"), event
+
+
+@pytest.mark.parametrize("text, language", [
+    ("refund 50000 taka for ORD-2001", "en"),
+    ("kurti return koto din?", "banglish"),
+    ("ORD-2001 er status ki?", "banglish"),
+])
+def test_banglish_needs_two_words(text, language):
+    assert detect_language(text) == language
+
+
+@pytest.mark.parametrize("text, address", [
+    (EVENTS[4]["text"], "House 7, Road 11, Banani"),
+    ("change address of ORD-1016 to House 5, Road 2, Dhanmondi", "House 5, Road 2, Dhanmondi"),
+    ("address to House 1", "House 1"),
+    ("notun thikana House 3, Uttara", "House 3, Uttara"),
+    ("address to " + "1" * 300, "1" * 200),
+    ("I want to change the address of ORD-1016", None),
+    ("thikana change korte chai", None),
+    ("I need to change the address of ORD-1016", None),
+])
+def test_address_from_rules(text, address):
+    assert address_from_rules(text) == address
 
 
 def test_intent_of_sample_events():

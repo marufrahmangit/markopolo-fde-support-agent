@@ -69,6 +69,9 @@ def webhook(event: Event):  # not async: it waits on locks and on the LLM
     except agent.EventIdReused:
         # never hand one customer's stored reply to another number
         raise HTTPException(409, "event_id already used by another sender") from None
+    except agent.StillProcessing:
+        raise HTTPException(503, "this event is still being processed",
+                            headers={"Retry-After": "5"}) from None
 
 
 admin = APIRouter(prefix="/admin", dependencies=[Depends(approvals.check_admin_token)])

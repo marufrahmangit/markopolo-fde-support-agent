@@ -11,7 +11,8 @@ from app.policies import current_policy
 
 BANGLA_DIGITS = str.maketrans("০১২৩৪৫৬৭৮৯", "0123456789")
 BANGLISH_WORDS = {"amar", "ami", "taka", "ferot", "korbo", "chai", "ki", "kobe", "er", "ta",
-                  "hobe", "ache"}
+                  "hobe", "ache", "apni", "apnar", "koto", "din", "korte", "kothay", "keno", "na",
+                  "dite", "nite", "pathan", "bolen", "kivabe", "ekhon"}
 
 _CANCEL = r"\b(cancel|batil)\b|বাতিল|ক্যান্সেল|ক্যানসেল"
 _NEGATED_CANCEL = (
@@ -49,7 +50,8 @@ def detect_language(text):
     if has_bangla(text):
         return "bn"
     words = set(re.findall(r"[a-z]+", text.lower()))
-    return "banglish" if words & BANGLISH_WORDS else "en"
+    # one word is not enough: an English message may well say "taka"
+    return "banglish" if len(words & BANGLISH_WORDS) >= 2 else "en"
 
 
 def order_ids(text):
@@ -68,10 +70,18 @@ def blocks_cancel(text):
     return bool(re.search(_NEGATED_CANCEL, text) or re.search(_CANCEL_QUESTION, text))
 
 
-def address_after_label(text):
-    """The address in "address: ...", the form our templates ask for."""
+def address_from_rules(text):
+    """The address after "address:", "address ... to" or "thikana", or None."""
     found = re.search(r"(?:address|thikana|ঠিকানা|অ্যাড্রেস|এড্রেস)\s*:\s*(.+)", text, re.I | re.S)
-    return found.group(1).strip() if found else None
+    if found:  # the form our templates ask for
+        return found.group(1).strip()
+    found = re.search(r"\baddress\b.*?\bto\b(.+)|\bthikana\b(.+)", text, re.I | re.S)
+    if not found:
+        return None
+    address = (found.group(1) or found.group(2)).strip()[:200].strip()
+    # without a house or road number it may be any words ("thikana change korte chai"): ask instead
+    numbered = re.search(r"\d", re.sub(r"ord-\d+", "", address.translate(BANGLA_DIGITS), flags=re.I))
+    return address if numbered else None
 
 
 def rules_intent(text):
@@ -284,6 +294,10 @@ class EventIdReused(Exception):
     """This event_id already belongs to a message from another phone number."""
 
 
+class StillProcessing(Exception):
+    """A copy of an event that is not answered yet. The sender should try again."""
+
+
 def handle_event(llm, tenant, phone, event_id, seq, sent_at, text):
     """Act on one event at most once, and return the response for it.
 
@@ -295,8 +309,9 @@ def handle_event(llm, tenant, phone, event_id, seq, sent_at, text):
         raise EventIdReused(event_id)
     # a retry is answered from what was stored first, not from what it carries now
     seq, sent_at, text = event["seq"], event["sent_at"], event["text"]
-    if not ours:  # a copy: the message is not read again
-        return _answer_duplicate(tenant, event_id, text, started)
+    copy = "abandoned" in event  # this request did not store the event
+    if not ours:  # the message is not read again
+        return _answer_duplicate(tenant, event_id, text, started, copy)
 
     # read the message before any lock, holding no connection
     reading = llm.extract(text, tenant=tenant, event_id=event_id)
@@ -322,7 +337,7 @@ def handle_event(llm, tenant, phone, event_id, seq, sent_at, text):
         time.sleep(POLL_S)  # an earlier message may still be on its way
 
     if state != "received":
-        return _answer_duplicate(tenant, event_id, text, started)
+        return _answer_duplicate(tenant, event_id, text, started, copy)
 
     # no lock is held while the reply is written
     reply, replied_by = llm.write_reply(
@@ -333,7 +348,7 @@ def handle_event(llm, tenant, phone, event_id, seq, sent_at, text):
     with db.connection() as conn:
         saved = _finish(conn, response, facts)
     # if this took so long that recovery answered first, that answer stands
-    return response if saved else _answer_duplicate(tenant, event_id, text, started)
+    return response if saved else _answer_duplicate(tenant, event_id, text, started, copy)
 
 
 def _finish(conn, response, facts):
@@ -459,8 +474,11 @@ def _decide(conn, tenant, phone, event_id, seq, last_seq, sent_at, text, reading
     return response, decision.facts, policy
 
 
-def _answer_duplicate(tenant, event_id, text, started):
-    """The stored response, waiting briefly if another request is still writing it."""
+def _answer_duplicate(tenant, event_id, text, started, copy):
+    """The stored response, waiting briefly if another request is still writing it.
+
+    If it is still not there, a copy raises StillProcessing and the original gets a holding reply.
+    """
     recover_events(tenant, event_id)
     deadline = time.monotonic() + PROCESSING_WAIT_S
     while True:
@@ -477,6 +495,8 @@ def _answer_duplicate(tenant, event_id, text, started):
 
     if event["state"] == "done":
         response = event["reply"]
+    elif copy:
+        raise StillProcessing(event_id)
     else:
         language = detect_language(text)
         response = {
