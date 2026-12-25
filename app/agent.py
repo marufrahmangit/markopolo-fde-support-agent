@@ -1,1 +1,220 @@
-"""Orchestration of one incoming event from message to decision."""
+"""Orchestration of one incoming event, and the rules used when no LLM is available."""
+import re
+
+BANGLISH_WORDS = {"amar", "ami", "taka", "ferot", "korbo", "chai", "ki", "kobe", "er", "ta",
+                  "hobe", "ache"}
+
+_CANCEL = r"\b(cancel|batil)\b|বাতিল|ক্যান্সেল|ক্যানসেল"
+_NEGATED_CANCEL = (
+    r"\b(don'?t|do not|not|never|no need to)\s+(want to\s+|want you to\s+|need to\s+)?cancel\b"
+    r"|\b(cancel|batil)(\s+\w+){0,2}\s+na\b"
+    r"|(cancel|batil|বাতিল|ক্যান্সেল|ক্যানসেল)[^.,!?।]{0,20}\sনা(?![\u0980-\u09FF])"
+)
+# asking whether one can cancel is not asking us to cancel
+_CANCEL_QUESTION = (
+    r"\b(can i|can we|could i|how to|how do i|how can i)\s+cancel\b"
+    r"|\b(cancel|batil)\s+(kora|korte)\s+(jabe|jay|parbo)\b"
+    r"|(cancel|বাতিল|ক্যান্সেল|ক্যানসেল)\s*করা\s*যা"
+)
+# checked in this order; the first match wins
+_INTENTS = (
+    ("human", r"\b(human|real person|agent|representative|talk to (a )?(person|someone)|manush)\b"
+              r"|মানুষ|প্রতিনিধি"),
+    ("address_change", r"\b(address|thikana)\b|ঠিকানা|অ্যাড্রেস|এড্রেস"),
+    ("policy_question", _CANCEL_QUESTION),
+    ("cancel", _CANCEL),
+    ("refund_request", r"\b(refund|money back|ferot|pherot)\b|ফেরত|রিফান্ড"),
+    ("return_question", r"\b(return|exchange)\b|রিটার্ন"),
+    ("policy_question", r"\b(warranty|guarantee|policy|delivery (time|charge))\b|ারেন্টি|পলিসি"),
+    ("order_status", r"\b(status|where is|where's|track|tracking|when will|kobe|kothay|asbe|"
+                     r"delivery|delivered)\b|কবে|কোথা|স্ট্যাটাস|অবস্থা"),
+)
+
+
+def detect_language(text):
+    if re.search(r"[\u0980-\u09FF]", text):
+        return "bn"
+    words = set(re.findall(r"[a-z]+", text.lower()))
+    return "banglish" if words & BANGLISH_WORDS else "en"
+
+
+def rules_intent(text):
+    """(intent, order_id or None) from keywords only."""
+    text = text.replace("’", "'").lower()
+    found = re.search(r"\bord-\d{4}\b", text)
+    order_id = found.group().upper() if found else None
+    negated = re.search(_NEGATED_CANCEL, text)
+    for intent, pattern in _INTENTS:
+        if intent == "cancel" and negated:
+            continue
+        if re.search(pattern, text):
+            return intent, order_id
+    return "other", order_id
+
+
+# --- replies when no LLM writes them ---
+
+LANGUAGES = ("en", "banglish", "bn")
+
+
+def _t(en, banglish, bn):
+    return {"en": en, "banglish": banglish, "bn": bn}
+
+
+OFFER = _t(
+    'Reply "human" and a team member will help you.',
+    '"human" likhe pathan, amader team er ekjon apnake help korbe.',
+    '"মানুষ" লিখে পাঠান, আমাদের দলের একজন আপনাকে সাহায্য করবেন।',
+)
+STATUS = {
+    "placed": _t("placed", "order neoa hoyeche", "অর্ডার নেওয়া হয়েছে"),
+    "packed": _t("packed", "pack kora hoyeche", "প্যাক করা হয়েছে"),
+    "shipped": _t("shipped", "pathano hoyeche", "পাঠানো হয়েছে"),
+    "delivered": _t("delivered", "delivery hoyeche", "ডেলিভারি হয়েছে"),
+    "cancelled": _t("cancelled", "cancel kora hoyeche", "বাতিল করা হয়েছে"),
+    "unknown": _t("not confirmed yet", "ekhono confirm na", "এখনো নিশ্চিত নয়"),
+}
+REASONS = {
+    "status": _t("Its status is: {status}.", "Order er status: {status}.",
+                 "অর্ডারের অবস্থা: {status}।"),
+    "payment": _t("{payment} orders cannot be cancelled here.",
+                  "{payment} order ekhane cancel kora jay na.",
+                  "{payment} অর্ডার এখানে বাতিল করা যায় না।"),
+    "needs_review": _t("Its details have to be checked first.",
+                       "Age order er tothyo check korte hobe.",
+                       "আগে অর্ডারের তথ্য যাচাই করতে হবে।"),
+    "no_rule": _t("A team member has to handle this.", "Eta amader team er ekjon dekhben.",
+                  "এটি আমাদের দলের একজন দেখবেন।"),
+}
+REFUNDS = {
+    "none": _t("You have nothing to pay.", "Apnake kono taka dite hobe na.",
+               "আপনাকে কোনো টাকা দিতে হবে না।"),
+    "approved_auto": _t(
+        "Your refund of BDT {total_bdt} is approved and will be sent to your {payment} payment.",
+        "Apnar BDT {total_bdt} refund approve hoyeche, {payment} e ferot jabe.",
+        "আপনার BDT {total_bdt} রিফান্ড অনুমোদিত হয়েছে, {payment}-এ ফেরত যাবে।"),
+    "pending_approval": _t(
+        "A team member will review your refund of BDT {total_bdt}.",
+        "Amader team er ekjon apnar BDT {total_bdt} refund ta check korben.",
+        "আমাদের দলের একজন আপনার BDT {total_bdt} রিফান্ডটি যাচাই করবেন।"),
+    "already_requested": _t(
+        "Your earlier refund request is still being handled.",
+        "Apnar ager refund request ta dekha hocche.",
+        "আপনার আগের রিফান্ড অনুরোধটি দেখা হচ্ছে।"),
+}
+PHOTO = _t("Please send a photo of the item.", "Product er ekta photo pathan.",
+           "অনুগ্রহ করে পণ্যের একটি ছবি পাঠান।")
+RETURNS = _t("Returns are accepted within {return_days} days of delivery.",
+             "Delivery er {return_days} diner moddhe return kora jabe.",
+             "ডেলিভারির {return_days} দিনের মধ্যে রিটার্ন করা যাবে।")
+SALE_RETURNS = _t("For sale items ({items}) it is {sale_return_days} days.",
+                  "Sale item ({items}) er jonno {sale_return_days} din.",
+                  "সেল পণ্যের ({items}) জন্য {sale_return_days} দিন।")
+SEALED = _t("The box must be sealed, unless the item arrived dead.",
+            "Box sealed thakte hobe, product nosto obosthay na ashle.",
+            "বক্স সিল করা থাকতে হবে, যদি না পণ্যটি অচল অবস্থায় পৌঁছায়।")
+NO_RETURNS = _t("These items cannot be returned.", "Ei product return kora jay na.",
+                "এই পণ্য রিটার্ন করা যায় না।")
+DAMAGED = _t(
+    "Damaged items can be refunded if reported within {damaged_report_hours} hours.",
+    "Nosto product {damaged_report_hours} ghontar moddhe janale refund paoa jabe.",
+    "নষ্ট পণ্যের কথা {damaged_report_hours} ঘণ্টার মধ্যে জানালে রিফান্ড পাওয়া যাবে।")
+
+REPLIES = {
+    "order_status": _t("Order {order_id} ({item}, BDT {total_bdt}): {status}.",
+                       "Order {order_id} ({item}, BDT {total_bdt}): {status}.",
+                       "অর্ডার {order_id} ({item}, BDT {total_bdt}): {status}।"),
+    "order_not_found": _t(
+        "We could not find order {order_id} for this phone number. Please check the number.",
+        "Ei phone number e {order_id} order ta pai nai. Order number ta check korun.",
+        "এই ফোন নম্বরে {order_id} অর্ডারটি পাওয়া যায়নি। অর্ডার নম্বরটি দেখে নিন।"),
+    "ask_which_order": _t(
+        "Which order do you mean? Please send the order number: {orders}",
+        "Kon order er kotha bolchen? Order number ta pathan: {orders}",
+        "কোন অর্ডারের কথা বলছেন? অর্ডার নম্বরটি পাঠান: {orders}"),
+    "no_orders": _t("We could not find any order for this phone number.",
+                    "Ei phone number e kono order pai nai.",
+                    "এই ফোন নম্বরে কোনো অর্ডার পাওয়া যায়নি।"),
+    "cancelled": _t("Order {order_id} is cancelled.", "Order {order_id} cancel kora hoyeche.",
+                    "অর্ডার {order_id} বাতিল করা হয়েছে।"),
+    "cancel_not_allowed": _t("We cannot cancel order {order_id} here.",
+                             "Order {order_id} ekhane cancel kora jacche na.",
+                             "অর্ডার {order_id} এখানে বাতিল করা যাচ্ছে না।"),
+    "address_changed": _t("The delivery address of order {order_id} is now: {address}",
+                          "Order {order_id} er notun thikana: {address}",
+                          "অর্ডার {order_id} এর নতুন ঠিকানা: {address}"),
+    "ask_address": _t(
+        'Please write "address:" and the full new address for order {order_id}.',
+        '"address:" likhe order {order_id} er puro notun thikana pathan.',
+        '"ঠিকানা:" লিখে অর্ডার {order_id} এর সম্পূর্ণ নতুন ঠিকানা পাঠান।'),
+    "address_not_allowed": _t("We cannot change the address of order {order_id} here.",
+                              "Order {order_id} er thikana ekhane change kora jacche na.",
+                              "অর্ডার {order_id} এর ঠিকানা এখানে বদলানো যাচ্ছে না।"),
+    "refund_pending_approval": _t(
+        "We noted your refund request for order {order_id} (BDT {total_bdt}). "
+        "A team member will review your refund.",
+        "Order {order_id} (BDT {total_bdt}) er refund request neoa hoyeche. "
+        "Amader team er ekjon apnar refund ta check korben.",
+        "অর্ডার {order_id} (BDT {total_bdt}) এর রিফান্ড অনুরোধ নেওয়া হয়েছে। "
+        "আমাদের দলের একজন আপনার রিফান্ডটি যাচাই করবেন।"),
+    "refund_already_requested": _t(
+        "A refund for order {order_id} was already requested, so we did not make a second one.",
+        "Order {order_id} er refund age-i request kora hoyeche, tai notun kore kora hoy nai.",
+        "অর্ডার {order_id} এর রিফান্ড আগেই অনুরোধ করা হয়েছে, তাই নতুন করে করা হয়নি।"),
+    "handed_over": _t("We passed your chat to a team member. They will reply to you here.",
+                      "Apnar chat amader team er ekjon ke deoa hoyeche. Uni ekhane reply diben.",
+                      "আপনার চ্যাট আমাদের দলের একজনকে দেওয়া হয়েছে। তিনি এখানে উত্তর দেবেন।"),
+    "stale_not_acted": _t(
+        "We already handled a newer message from you, so we did nothing for this older one.",
+        "Apnar porer message age-i dekha hoyeche, tai ei purono message e kichu kora hoy nai.",
+        "আপনার পরের বার্তাটি আগেই দেখা হয়েছে, তাই এই পুরনো বার্তায় কিছু করা হয়নি।"),
+    "answer_from_policy": _t(
+        "We can help with order status, cancellation, address change and refunds.",
+        "Order status, cancel, thikana change ar refund niye amra help korte pari.",
+        "অর্ডারের অবস্থা, বাতিল, ঠিকানা বদল ও রিফান্ডে আমরা সাহায্য করতে পারি।"),
+}
+_OFFERS_A_PERSON = {
+    "order_not_found", "no_orders", "cancel_not_allowed", "address_not_allowed",
+    "refund_already_requested", "stale_not_acted", "answer_from_policy",
+}
+
+
+def _return_parts(facts):
+    """What the policy rules say about returns, or nothing if they do not say."""
+    if facts.get("returns") is False:
+        damaged = facts.get("damaged_refund") and facts.get("damaged_report_hours")
+        return [NO_RETURNS, DAMAGED] if damaged else [NO_RETURNS]
+    if not (facts.get("returns") and facts.get("return_days")):
+        return []
+    parts = [RETURNS]
+    if facts.get("sale_items_now") and facts.get("sale_return_days"):
+        parts.append(SALE_RETURNS)
+    if facts.get("sealed_only"):
+        parts.append(SEALED)
+    return parts
+
+
+def template_reply(outcome, facts, language):
+    parts = [REPLIES[outcome]]
+    if outcome == "answer_from_policy" and facts.get("intent") == "return_question":
+        parts = _return_parts(facts) or parts
+    if outcome in ("cancel_not_allowed", "address_not_allowed"):
+        parts.append(REASONS[facts["reason"]])
+    if outcome == "cancelled":
+        parts.append(REFUNDS[facts["refund"]])
+    if outcome == "refund_pending_approval" and facts.get("photo_required"):
+        parts.append(PHOTO)
+    if outcome in _OFFERS_A_PERSON or facts.get("status") == "unknown":
+        parts.append(OFFER)
+
+    values = dict(facts)
+    if facts.get("status"):
+        values["status"] = STATUS[facts["status"]][language]
+    if "orders" in facts:
+        values["orders"] = ", ".join(
+            f"{o['order_id']} ({o['item']}, {STATUS[o['status']][language]})"
+            for o in facts["orders"]
+        )
+    if "sale_items_now" in facts:
+        values["items"] = ", ".join(facts["sale_items_now"])
+    return " ".join(part[language].format(**values) for part in parts)

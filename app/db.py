@@ -42,6 +42,8 @@ CREATE TABLE IF NOT EXISTS policies (
     created_by text NOT NULL,
     PRIMARY KEY (tenant, version)
 );
+-- what code may do under this version; a missing or empty entry means a person decides
+ALTER TABLE policies ADD COLUMN IF NOT EXISTS rules jsonb;
 
 CREATE TABLE IF NOT EXISTS events (
     tenant text NOT NULL,
@@ -88,6 +90,8 @@ CREATE TABLE IF NOT EXISTS actions (
 );
 CREATE UNIQUE INDEX IF NOT EXISTS one_live_refund_per_order ON actions (tenant, order_id)
     WHERE kind = 'refund' AND state NOT IN ('failed', 'rejected');
+CREATE UNIQUE INDEX IF NOT EXISTS one_open_handover_per_customer ON actions (tenant, phone)
+    WHERE kind = 'handover' AND state = 'open';
 
 -- insert-only
 CREATE TABLE IF NOT EXISTS audit (

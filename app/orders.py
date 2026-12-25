@@ -126,7 +126,9 @@ def _clean_row(row, unit_price):
         order.fixes.append("date")
 
     expected = None if unit_price is None else order.qty * unit_price
-    if expected is not None and order.total_bdt == -expected:
+    if order.qty <= 0:
+        order.review_reasons.append("invalid quantity")
+    elif expected is not None and order.total_bdt == -expected:
         order.total_bdt = -order.total_bdt
         order.fixes.append("sign")
     elif order.total_bdt != expected:
@@ -156,6 +158,24 @@ def _flag_possible_duplicates(orders):
                     order.review_reasons.append(f"possible duplicate of {other.order_id}")
 
 
+# --- lookups: always by tenant AND the customer's own phone ---
+
+def customer_orders(conn, tenant, phone):
+    return conn.execute(
+        "SELECT * FROM orders WHERE tenant = %s AND phone = %s ORDER BY order_id",
+        (tenant, normalise_phone(phone)),
+    ).fetchall()
+
+
+def find_order(conn, tenant, phone, order_id, for_update=False):
+    """The order if it belongs to this customer of this tenant, else None."""
+    lock = " FOR UPDATE" if for_update else ""
+    return conn.execute(
+        "SELECT * FROM orders WHERE tenant = %s AND phone = %s AND order_id = %s" + lock,
+        (tenant, normalise_phone(phone), order_id),
+    ).fetchone()
+
+
 # --- report for a non-technical reader ---
 
 def _explain(order, reason):
@@ -163,6 +183,8 @@ def _explain(order, reason):
         return f'the phone number "{order.raw["phone"]}" is not a valid mobile number'
     if reason == "invalid date":
         return f'the order date "{order.raw["order_date"]}" is not a real date'
+    if reason == "invalid quantity":
+        return f'the quantity "{order.raw["qty"]}" is not a valid number of items'
     if reason == "total mismatch":
         return f"the total of BDT {order.total_bdt} does not match the usual price of the item"
     if reason == "missing status":

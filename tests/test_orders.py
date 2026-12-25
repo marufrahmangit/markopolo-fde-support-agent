@@ -102,3 +102,18 @@ def test_conflicting_rows_keep_the_first(tmp_path):
     assert [(r.line, r.reason) for r in result.rejected] == [
         (3, "conflicting row, needs a person")
     ]
+
+
+def test_zero_or_negative_quantity_needs_review(tmp_path):
+    path = tmp_path / "orders.csv"
+    path.write_text(
+        "order_id,tenant,phone,item,qty,total_bdt,order_date,status,payment\n"
+        "ORD-1,aurora,01711000001,Jamdani saree,1,6800,2026-12-01,placed,card\n"
+        "ORD-2,aurora,01711000002,Jamdani saree,0,0,2026-12-01,placed,card\n"
+        "ORD-3,aurora,01711000003,Jamdani saree,-1,6800,2026-12-01,placed,card\n",
+        encoding="utf-8",
+    )
+    orders = clean_orders(path).orders
+
+    assert [o.review_reasons for o in orders] == [[], ["invalid quantity"], ["invalid quantity"]]
+    assert orders[2].total_bdt == 6800 and orders[2].fixes == ["phone"]

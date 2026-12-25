@@ -1,1 +1,232 @@
 """Code that decides which action to take for an event."""
+from dataclasses import dataclass, field
+
+from psycopg.types.json import Jsonb
+
+from app import audit
+from app.orders import customer_orders, find_order, normalise_phone
+from app.policies import DHAKA, current_policy
+
+AUTO_REFUND_LIMIT_BDT = 2000
+PAID_ONLINE = {"card", "bKash"}
+CHANGES = {"cancel", "address_change", "refund_request"}
+NEEDS_ORDER = CHANGES | {"order_status"}
+OUTCOMES = (
+    "order_status", "order_not_found", "ask_which_order", "no_orders", "cancelled",
+    "cancel_not_allowed", "address_changed", "ask_address", "address_not_allowed",
+    "refund_pending_approval", "refund_already_requested", "handed_over",
+    "stale_not_acted", "answer_from_policy",
+)
+
+
+@dataclass
+class Decision:
+    outcome: str
+    action: dict | None = None  # the action row created or reused
+    order: dict | None = None
+    policy_version: int | None = None
+    facts: dict = field(default_factory=dict)  # JSON-safe, for the reply
+
+
+@dataclass
+class _Request:
+    conn: object
+    tenant: str
+    phone: str | None
+    event_id: str
+    version: int | None
+    rules: dict
+
+
+def decide(conn, tenant, phone, intent, order_id, new_address, now, stale, event_id):
+    """Act on one event. `now` is the event's sent_at.
+
+    The caller commits, so the change, its actions and the audit row land together.
+    """
+    policy = current_policy(tenant, now, conn)
+    request = _Request(
+        conn, tenant, normalise_phone(phone), event_id,
+        policy["version"] if policy else None,
+        (policy and policy["rules"]) or {},
+    )
+    decision = _decide(request, intent, order_id, new_address, now, stale)
+    decision.policy_version = request.version
+
+    action = decision.action or {}
+    audit.record(
+        conn, tenant, "system", "decision",
+        inputs={
+            "phone": phone, "intent": intent, "order_id": order_id,
+            "new_address": new_address, "now": now.isoformat(), "stale": stale,
+        },
+        outputs={
+            "outcome": decision.outcome, "facts": decision.facts,
+            "action_kind": action.get("kind"), "action_state": action.get("state"),
+        },
+        policy_version=request.version, event_id=event_id, action_id=action.get("id"),
+    )
+    return decision
+
+
+def _decide(request, intent, order_id, new_address, now, stale):
+    if stale and intent in CHANGES:
+        return Decision("stale_not_acted")
+    if intent == "human":
+        return _handover(request, order_id)
+    if intent not in NEEDS_ORDER:
+        return _answer_from_policy(request, intent, now)
+
+    if not order_id:
+        orders = customer_orders(request.conn, request.tenant, request.phone)
+        if not orders:
+            return Decision("no_orders")
+        if len(orders) > 1:
+            return Decision("ask_which_order", facts={"orders": [_facts(o) for o in orders]})
+        order_id = orders[0]["order_id"]
+
+    order = find_order(
+        request.conn, request.tenant, request.phone, order_id, for_update=intent in CHANGES
+    )
+    if order is None:
+        # the same answer whether or not the order exists for someone else
+        return Decision("order_not_found", facts={"order_id": order_id})
+
+    if intent == "cancel":
+        return _cancel(request, order)
+    if intent == "address_change":
+        return _change_address(request, order, new_address)
+    if intent == "refund_request":
+        return _request_refund(request, order)
+    return Decision("order_status", order=order, facts=_facts(order))
+
+
+def _facts(order):
+    keys = ("order_id", "item", "qty", "total_bdt", "status", "payment")
+    day = order["order_date"]
+    return {k: order[k] for k in keys} | {"order_date": day.isoformat() if day else None}
+
+
+def _blocker(order, rules, statuses_rule):
+    """Why code may not change this order, or None if it may."""
+    if not rules.get(statuses_rule):
+        return "no_rule"
+    if order["needs_review"]:
+        return "needs_review"
+    if order["status"] not in rules[statuses_rule]:
+        return "status"
+    return None
+
+
+def _cancel(request, order):
+    reason = _blocker(order, request.rules, "cancel_statuses")
+    allowed_payments = request.rules.get("cancel_payments")
+    if not reason and allowed_payments is not None and order["payment"] not in allowed_payments:
+        reason = "payment"
+    if reason:
+        return Decision("cancel_not_allowed", order=order, facts=_facts(order) | {"reason": reason})
+
+    request.conn.execute(
+        "UPDATE orders SET status = 'cancelled', updated_at = now()"
+        " WHERE tenant = %s AND order_id = %s AND phone = %s",
+        (request.tenant, order["order_id"], request.phone),
+    )
+    order = order | {"status": "cancelled"}
+    action = _create_action(request, "cancel", "done", order["order_id"])
+
+    refund = "none"  # cash on delivery: nothing was paid
+    if order["payment"] in PAID_ONLINE:
+        if _live_refund(request, order["order_id"]):
+            refund = "already_requested"
+        else:
+            small = order["total_bdt"] <= AUTO_REFUND_LIMIT_BDT
+            refund = "approved_auto" if small else "pending_approval"
+            action = _create_action(
+                request, "refund", refund, order["order_id"],
+                amount=order["total_bdt"], payload={"reason": "cancelled_order"},
+            )
+    return Decision("cancelled", action, order, facts=_facts(order) | {"refund": refund})
+
+
+def _change_address(request, order, new_address):
+    reason = _blocker(order, request.rules, "address_statuses")
+    if reason:
+        return Decision("address_not_allowed", order=order,
+                        facts=_facts(order) | {"reason": reason})
+    new_address = (new_address or "").strip()
+    if not new_address:
+        return Decision("ask_address", order=order, facts=_facts(order))
+
+    request.conn.execute(
+        "UPDATE orders SET address = %s, updated_at = now()"
+        " WHERE tenant = %s AND order_id = %s AND phone = %s",
+        (new_address, request.tenant, order["order_id"], request.phone),
+    )
+    action = _create_action(
+        request, "address_change", "done", order["order_id"],
+        payload={"old": order["address"], "new": new_address},
+    )
+    return Decision("address_changed", action, order | {"address": new_address},
+                    facts=_facts(order) | {"address": new_address})
+
+
+def _request_refund(request, order):
+    photo = bool(request.rules.get("photo_required"))
+    existing = _live_refund(request, order["order_id"])
+    action = None
+    if not existing:
+        action = _create_action(
+            request, "refund", "pending_approval", order["order_id"],
+            amount=order["total_bdt"],
+            payload={"reason": "customer_request", "photo_required": photo},
+        )
+    if action is None:
+        return Decision("refund_already_requested", existing, order, facts=_facts(order))
+    return Decision("refund_pending_approval", action, order,
+                    facts=_facts(order) | {"photo_required": photo})
+
+
+def _handover(request, order_id):
+    order = None
+    if order_id:
+        order = find_order(request.conn, request.tenant, request.phone, order_id)
+    action = _create_action(request, "handover", "open", order["order_id"] if order else None)
+    if action is None:
+        action = request.conn.execute(
+            "SELECT * FROM actions WHERE tenant = %s AND phone = %s"
+            " AND kind = 'handover' AND state = 'open'",
+            (request.tenant, request.phone),
+        ).fetchone()
+    return Decision("handed_over", action, order)
+
+
+def _answer_from_policy(request, intent, now):
+    rules = request.rules
+    keys = ("returns", "return_days", "sealed_only", "sale_return_days", "damaged_refund",
+            "damaged_report_hours")
+    month = now.astimezone(DHAKA).month
+    facts = {k: rules.get(k) for k in keys} | {
+        "intent": intent,
+        "sale_items_now": [s["item"] for s in rules.get("sale_items", []) if month in s["months"]],
+    }
+    return Decision("answer_from_policy", facts=facts)
+
+
+def _live_refund(request, order_id):
+    """Call only after the order was found for this customer."""
+    return request.conn.execute(
+        "SELECT * FROM actions WHERE tenant = %s AND order_id = %s AND kind = 'refund'"
+        " AND state NOT IN ('failed', 'rejected')",
+        (request.tenant, order_id),
+    ).fetchone()
+
+
+def _create_action(request, kind, state, order_id, amount=None, payload=None):
+    """Insert the action, or return None if a unique rule says it already exists."""
+    return request.conn.execute(
+        "INSERT INTO actions (tenant, order_id, phone, event_id, kind, state, amount_bdt,"
+        " payload, idempotency_key, policy_version)"
+        " VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)"
+        " ON CONFLICT DO NOTHING RETURNING *",
+        (request.tenant, order_id, request.phone, request.event_id, kind, state, amount,
+         Jsonb(payload), f"{request.tenant}:{request.event_id}:{kind}", request.version),
+    ).fetchone()
