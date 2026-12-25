@@ -1,0 +1,40 @@
+e01  refund_pending_approval
+    Order ORD-2001 (BDT 6800) er refund request neoa hoyeche. Amader team er ekjon apnar refund ta check korben. Product er ekta photo pathan.
+e02  refund_already_requested
+    A refund for order ORD-2001 was already requested, so we did not make a second one. Reply "human" and a team member will help you.
+e01  refund_pending_approval
+    Order ORD-2001 (BDT 6800) er refund request neoa hoyeche. Amader team er ekjon apnar refund ta check korben. Product er ekta photo pathan.
+e03  answer_from_policy
+    Apni apnar kurti ti delivery paowar 10 diner moddhe return korte parben, jodi seta unworn hoy ebong tag thake. Sarees sara onnyo sob items er jonno ei rule proyojyo.
+e05  address_not_allowed
+    We cannot change the address of order ORD-2001 here. Its status is: shipped. Reply "human" and a team member will help you.
+e04  stale_not_acted
+    We already handled a newer message from you, so we did nothing for this older one. Reply "human" and a team member will help you.
+e06  order_not_found
+    Ei phone number e ORD-2001 order ta pai nai. Order number ta check korun. "human" likhe pathan, amader team er ekjon apnake help korbe.
+e07  nothing_paid
+    Order ORD-2003 is cash on delivery and you have not paid for it, so there is nothing to refund. To cancel it, write "cancel ORD-2003". Reply "human" and a team member will help you.
+e08  no_orders
+    We could not find any order for this phone number. Reply "human" and a team member will help you.
+e09  order_status
+    অর্ডার ORD-2003 (Honey 500g, BDT 1300): অর্ডার নেওয়া হয়েছে। ডেলিভারিতে ঢাকায় 2-3 দিন, ঢাকার বাইরে 4-6 দিন লাগে।
+e10  answer_from_policy
+    Warranty coverage is provided by the brand as printed on the product box. Please check the information directly on your packaging for details regarding your monitor's warranty.
+e11  handed_over
+    We passed your chat to a team member. They will reply to you here.
+
+---
+Replay above: eval/replay.py on data/events.jsonl against https://fde-support-app.onrender.com,
+25 Dec 2026, commit 5753e3d, LLM_MODE=live, fresh conversations.
+
+Then refund action 1 (aurora ORD-2001, BDT 6800, event e01) was approved through
+POST /approvals/1/approve as "maruf" and followed with GET /admin/audit/action/1.
+Times are UTC, from the audit log:
+
+11:54:23  human:maruf  approved
+11:54:23  attempt 1    unknown     (HTTP 502)
+11:54:38  attempt 2    unknown     (ReadTimeout)
+11:54:59  attempt 3    retry_wait  (HTTP 429)
+11:55:07  attempt 4    succeeded   (provider refund 6145ab0e61a44065b3107503be8a3a2a)
+
+Final state: succeeded, one provider refund id, 4 attempts.
