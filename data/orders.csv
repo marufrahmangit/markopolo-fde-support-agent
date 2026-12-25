@@ -1,0 +1,186 @@
+order_id,tenant,phone,item,qty,total_bdt,order_date,status,payment
+ORD-1000,aurora,+8801716252221,Cotton kurti,3,4350,4 Dec 2026,shipped,bKash
+ORD-1001,aurora,01716252221,Denim jacket,3,8700,07/12/2026,placed,card
+ORD-1002,aurora,01739-673100,Cotton kurti,3,4350,07/12/2026,cancelled,COD
+ORD-1003,aurora,+8801768202938,Jamdani saree,3,20400,15/12/2026,shipped,card
+ORD-1004,aurora,8801788590039,Cotton kurti,1,1450,19/12/2026,delivered,card
+ORD-1005,aurora,01763-241552,Jamdani saree,2,-13600,2026-12-20,placed,bKash
+ORD-1006,aurora,8801716480894,Jamdani saree,1,6800,16/12/2026,placed,COD
+ORD-1007,aurora,01718302983,Denim jacket,2,5800,20/12/2026,delivered,bKash
+ORD-1008,aurora,01722-175294,Jamdani saree,2,13600,2026-12-03,cancelled,COD
+ORD-1009,aurora,+8801717933677,Denim jacket,2,5800,2026-12-12,delivered,card
+ORD-1010,aurora,+8801742301241,Cotton kurti,2,2900,2026-12-02,,card
+ORD-1011,aurora,01717-784483,Cotton kurti,2,2900,13/12/2026,placed,COD
+ORD-1012,aurora,8801716252221,Denim jacket,2,5800,05/12/2026,,card
+ORD-1013,aurora,+8801719722233,Jamdani saree,2,13600,2026-12-13,packed,bKash
+ORD-1014,aurora,+8801727874421,Cotton kurti,3,4350,2026-12-08,delivered,COD
+ORD-1015,aurora,8801785893910,Jamdani saree,1,6800,05/12/2026,delivered,bKash
+ORD-1016,aurora,01797-366946,Denim jacket,3,8700,20 Dec 2026,cancelled,card
+ORD-1017,aurora,01781-924865,Denim jacket,2,5800,13/12/2026,delivered,card
+ORD-1018,aurora,+8801788248519,Jamdani saree,1,6800,2026-12-07,packed,bKash
+ORD-1019,aurora,+8801784714297,Jamdani saree,3,20400,2026-12-02,placed,card
+ORD-1020,aurora,01715-032582,Cotton kurti,2,2900,2026-12-20,placed,bKash
+ORD-1021,aurora,01787457446,Denim jacket,2,5800,12 Dec 2026,shipped,bKash
+ORD-1022,aurora,+8801719722233,Jamdani saree,2,13600,16/12/2026,shipped,bKash
+ORD-1023,aurora,01717784483,Denim jacket,2,5800,09/12/2026,,bKash
+ORD-1024,aurora,8801730246633,Denim jacket,2,5800,5 Dec 2026,delivered,card
+ORD-1025,aurora,8801717784483,Cotton kurti,3,4350,9 Dec 2026,shipped,bKash
+ORD-1026,aurora,+8801721535642,Denim jacket,3,8700,17/12/2026,cancelled,bKash
+ORD-1027,aurora,8801788590039,Jamdani saree,3,20400,2026-12-08,delivered,card
+ORD-1028,aurora,8801738816302,Cotton kurti,1,1450,09/12/2026,shipped,COD
+ORD-1029,aurora,+8801781924865,Denim jacket,2,5800,2026-12-12,packed,COD
+ORD-1030,aurora,01766255890,Cotton kurti,2,2900,07/12/2026,delivered,COD
+ORD-1031,aurora,+8801726616417,Denim jacket,2,5800,3 Dec 2026,placed,COD
+ORD-1032,aurora,01739-962626,Cotton kurti,2,2900,2026-12-11,,COD
+ORD-1033,aurora,+8801730246633,Denim jacket,1,2900,2026-12-06,packed,card
+ORD-1034,aurora,01748-870700,Jamdani saree,3,20400,5 Dec 2026,,card
+ORD-1035,aurora,01730246633,Jamdani saree,1,6800,18 Dec 2026,packed,card
+ORD-1036,aurora,+8801794212661,Denim jacket,1,2900,17 Dec 2026,packed,bKash
+ORD-1037,aurora,8801768202938,Cotton kurti,2,2900,07/12/2026,delivered,COD
+ORD-1038,aurora,01717-933677,Denim jacket,2,5800,2026-12-05,cancelled,card
+ORD-1039,aurora,+8801739673100,Denim jacket,3,8700,14 Dec 2026,packed,card
+ORD-1040,aurora,+8801753464097,Denim jacket,1,2900,2026-12-15,delivered,bKash
+ORD-1041,aurora,01716252221,Cotton kurti,2,2900,20 Dec 2026,placed,COD
+ORD-1042,aurora,01781924865,Denim jacket,3,8700,17 Dec 2026,delivered,bKash
+ORD-1043,aurora,01788248519,Cotton kurti,2,2900,2026-12-02,delivered,bKash
+ORD-1044,aurora,+8801763241552,Jamdani saree,2,13600,20 Dec 2026,delivered,card
+ORD-1045,aurora,+8801787457446,Jamdani saree,2,13600,17 Dec 2026,,card
+ORD-1046,aurora,+8801788248519,Denim jacket,2,5800,2026-12-18,,COD
+ORD-1047,aurora,01768-202938,Cotton kurti,2,2900,15/12/2026,placed,bKash
+ORD-1048,aurora,8801788220482,Cotton kurti,3,4350,2026-12-10,,bKash
+ORD-1049,aurora,01781-924865,Jamdani saree,1,6800,2026-12-15,cancelled,COD
+ORD-1050,aurora,01794-212661,Cotton kurti,3,4350,2026-12-08,cancelled,COD
+ORD-1051,aurora,01785893910,Jamdani saree,1,6800,12/12/2026,placed,COD
+ORD-1052,aurora,8801726616417,Denim jacket,2,5800,15 Dec 2026,placed,card
+ORD-1053,aurora,01721535642,Denim jacket,2,5800,2026-12-17,placed,bKash
+ORD-1054,aurora,01759-081935,Jamdani saree,2,13600,2026-12-02,shipped,card
+ORD-1055,aurora,01784-714297,Jamdani saree,2,13600,5 Dec 2026,delivered,card
+ORD-1056,aurora,01778-106871,Jamdani saree,1,6800,2026-12-09,,bKash
+ORD-1057,aurora,+8801748870700,Jamdani saree,1,6800,03/12/2026,placed,bKash
+ORD-1058,aurora,01716-252221,Jamdani saree,1,6800,2026-12-15,shipped,COD
+ORD-1059,aurora,01768202938,Denim jacket,1,2900,2 Dec 2026,cancelled,bKash
+ORD-1000,bytekart,+8801722175294,Power bank,1,1600,2026-12-06,shipped,COD
+ORD-1001,bytekart,8801730246633,Power bank,3,4800,06/12/2026,shipped,bKash
+ORD-1002,bytekart,01763-241552,Wireless earbuds,1,2350,17 Dec 2026,packed,bKash
+ORD-1003,bytekart,01739-673100,Power bank,1,1600,14 Dec 2026,delivered,card
+ORD-1004,bytekart,+8801738816302,Power bank,3,4800,2026-12-07,shipped,COD
+ORD-1005,bytekart,01766-126116,Power bank,1,1600,2026-12-05,placed,bKash
+ORD-1006,bytekart,+8801742301241,Wireless earbuds,1,2350,13 Dec 2026,cancelled,card
+ORD-1007,bytekart,01719-375836,Power bank,1,1600,2026-12-15,packed,bKash
+ORD-1008,bytekart,01768202938,Power bank,2,3200,11 Dec 2026,shipped,COD
+ORD-1009,bytekart,01726616417,Wireless earbuds,2,4700,2026-12-06,shipped,COD
+ORD-1010,bytekart,01753464097,Power bank,3,4800,31/11/2026,delivered,COD
+ORD-1011,bytekart,01739962626,Wireless earbuds,1,2350,13 Dec 2026,placed,COD
+ORD-1012,bytekart,+8801716655764,Power bank,3,4800,2026-12-08,delivered,card
+ORD-1013,bytekart,+8801788590039,27-inch monitor,3,73500,13/12/2026,cancelled,COD
+ORD-1014,bytekart,01763-241552,27-inch monitor,3,73500,2026-12-05,,card
+ORD-1015,bytekart,01763241552,27-inch monitor,3,73500,5 Dec 2026,,card
+ORD-1016,bytekart,+8801762992312,27-inch monitor,3,73500,2026-12-08,placed,card
+ORD-1017,bytekart,01797366946,Power bank,1,1600,13/12/2026,delivered,card
+ORD-1018,bytekart,01753-464097,27-inch monitor,3,73500,08/12/2026,shipped,bKash
+ORD-1019,bytekart,01716655764,27-inch monitor,3,73500,2026-12-18,cancelled,card
+ORD-1020,bytekart,+8801766126116,27-inch monitor,2,49000,2026-12-09,,card
+ORD-1021,bytekart,01726616417,Wireless earbuds,1,2350,15/12/2026,,COD
+ORD-1022,bytekart,01738816302,27-inch monitor,2,49000,2 Dec 2026,cancelled,card
+ORD-1023,bytekart,+8801722175294,Wireless earbuds,2,4700,9 Dec 2026,cancelled,bKash
+ORD-1024,bytekart,+8801781924865,Power bank,1,1600,16/12/2026,cancelled,card
+ORD-1025,bytekart,01718-302983,Power bank,2,3200,17/12/2026,delivered,bKash
+ORD-1026,bytekart,8801730246633,27-inch monitor,1,24500,2026-12-10,delivered,COD
+ORD-1027,bytekart,+8801715032582,Wireless earbuds,3,7050,15/12/2026,delivered,bKash
+ORD-1028,bytekart,8801766126116,27-inch monitor,1,24500,5 Dec 2026,delivered,bKash
+ORD-1029,bytekart,+8801785893910,27-inch monitor,3,73500,17/12/2026,placed,COD
+ORD-1030,bytekart,01788-590039,Power bank,2,3200,2026-12-01,placed,COD
+ORD-1031,bytekart,8801726616417,Power bank,3,4800,05/12/2026,shipped,bKash
+ORD-1032,bytekart,01739962626,Power bank,1,1600,11/12/2026,,bKash
+ORD-1033,bytekart,01716-480894,27-inch monitor,1,24500,10/12/2026,shipped,COD
+ORD-1034,bytekart,01719375836,27-inch monitor,1,24500,12/12/2026,,COD
+ORD-1035,bytekart,8801768202938,Wireless earbuds,1,2350,10 Dec 2026,packed,COD
+ORD-1036,bytekart,01794212661,27-inch monitor,2,49000,07/12/2026,,card
+ORD-1037,bytekart,01719722233,Power bank,3,4800,2026-12-18,cancelled,card
+ORD-1038,bytekart,01742-301241,Power bank,2,3200,2026-12-20,cancelled,bKash
+ORD-1039,bytekart,8801766978001,27-inch monitor,1,24500,06/12/2026,delivered,COD
+ORD-1040,bytekart,8801768202938,Power bank,3,4800,09/12/2026,cancelled,COD
+ORD-1041,bytekart,01717784483,27-inch monitor,3,73500,2026-12-13,packed,bKash
+ORD-1042,bytekart,01766-978001,27-inch monitor,2,49000,2026-12-18,delivered,COD
+ORD-1043,bytekart,8801778106871,Wireless earbuds,3,7050,2026-12-07,placed,card
+ORD-1044,bytekart,+8801784714297,Wireless earbuds,2,4700,08/12/2026,shipped,bKash
+ORD-1045,bytekart,+8801716655764,27-inch monitor,2,49000,13/12/2026,cancelled,COD
+ORD-1046,bytekart,8801784714297,Power bank,2,3200,02/12/2026,shipped,bKash
+ORD-1047,bytekart,01715032582,27-inch monitor,3,73500,17 Dec 2026,,COD
+ORD-1048,bytekart,8801794212661,Wireless earbuds,2,4700,13 Dec 2026,delivered,bKash
+ORD-1049,bytekart,01787-457446,Wireless earbuds,1,2350,14 Dec 2026,,bKash
+ORD-1050,bytekart,01768202938,Wireless earbuds,2,4700,17/12/2026,delivered,bKash
+ORD-1051,bytekart,01718302983,Wireless earbuds,1,2350,17 Dec 2026,placed,card
+ORD-1052,bytekart,8801762992312,Wireless earbuds,1,2350,2026-12-05,delivered,bKash
+ORD-1053,bytekart,01722633920,27-inch monitor,2,49000,17 Dec 2026,delivered,bKash
+ORD-1054,bytekart,+8801766126116,Power bank,3,4800,2026-12-19,delivered,card
+ORD-1055,bytekart,8801719375836,Wireless earbuds,1,2350,18/12/2026,delivered,card
+ORD-1056,bytekart,01768202938,Wireless earbuds,2,4700,2026-12-17,delivered,COD
+ORD-1057,bytekart,01738-816302,27-inch monitor,3,73500,2026-12-10,placed,card
+ORD-1058,bytekart,8801794212661,27-inch monitor,2,49000,03/12/2026,packed,bKash
+ORD-1059,bytekart,01785-893910,Power bank,1,1600,11 Dec 2026,delivered,bKash
+ORD-1000,greenleaf,+8801788590039,Chinigura rice 5kg,2,1640,2026-12-17,packed,COD
+ORD-1001,greenleaf,01742301241,Chinigura rice 5kg,1,820,2026-12-15,shipped,card
+ORD-1002,greenleaf,01794641177,Mustard oil 1L,3,1020,2026-12-06,delivered,card
+ORD-1003,greenleaf,+8801748870700,Chinigura rice 5kg,2,1640,2026-12-02,placed,COD
+ORD-1004,greenleaf,8801788248519,Chinigura rice 5kg,3,2460,2026-12-02,delivered,card
+ORD-1005,greenleaf,01778-106871,Chinigura rice 5kg,1,820,06/12/2026,packed,bKash
+ORD-1006,greenleaf,+8801788248519,Mustard oil 1L,3,1020,13/12/2026,shipped,bKash
+ORD-1007,greenleaf,01794641177,Chinigura rice 5kg,1,820,2026-12-09,shipped,card
+ORD-1008,greenleaf,01794212661,Chinigura rice 5kg,2,1640,12/12/2026,,bKash
+ORD-1009,greenleaf,+8801788248519,Honey 500g,2,1300,07/12/2026,delivered,COD
+ORD-1010,greenleaf,+8801794641177,Mustard oil 1L,3,1020,2026-12-16,cancelled,card
+ORD-1011,greenleaf,01716480894,Mustard oil 1L,1,340,2026-12-13,delivered,COD
+ORD-1012,greenleaf,8801785893910,Chinigura rice 5kg,3,2460,3 Dec 2026,shipped,COD
+ORD-1013,greenleaf,8801783960310,Honey 500g,1,650,9 Dec 2026,cancelled,COD
+ORD-1014,greenleaf,+8801730246633,Chinigura rice 5kg,3,2460,20 Dec 2026,placed,bKash
+ORD-1015,greenleaf,01766-126116,Mustard oil 1L,3,1020,15/12/2026,,COD
+ORD-1016,greenleaf,+8801722175294,Chinigura rice 5kg,2,1640,2026-12-06,,card
+ORD-1017,greenleaf,01748870700,Chinigura rice 5kg,2,1640,11/12/2026,shipped,card
+ORD-1018,greenleaf,01716480894,Chinigura rice 5kg,2,1640,2026-12-06,delivered,COD
+ORD-1019,greenleaf,01781924865,Honey 500g,3,1950,2026-12-11,delivered,COD
+ORD-1020,greenleaf,01788-590039,Honey 500g,1,650,2026-12-07,delivered,bKash
+ORD-1021,greenleaf,01768202938,Chinigura rice 5kg,1,820,14/12/2026,delivered,COD
+ORD-1022,greenleaf,8801766126116,Mustard oil 1L,2,680,19/12/2026,shipped,bKash
+ORD-1023,greenleaf,8801788220482,Mustard oil 1L,1,340,2026-12-06,packed,card
+ORD-1024,greenleaf,+8801768202938,Chinigura rice 5kg,2,1640,03/12/2026,shipped,card
+ORD-1025,greenleaf,01753-464097,Chinigura rice 5kg,3,2460,2026-12-15,placed,bKash
+ORD-1026,greenleaf,01722633920,Mustard oil 1L,2,680,02/12/2026,packed,bKash
+ORD-1027,greenleaf,+8801763241552,Honey 500g,3,1950,2026-12-07,shipped,COD
+ORD-1028,greenleaf,8801748870700,Honey 500g,2,1300,2026-12-01,cancelled,bKash
+ORD-1029,greenleaf,8801715032582,Chinigura rice 5kg,2,1640,2026-12-11,placed,bKash
+ORD-1030,greenleaf,01783-960310,Honey 500g,3,1950,2026-12-07,,card
+ORD-1031,greenleaf,01715032582,Mustard oil 1L,1,340,20/12/2026,placed,COD
+ORD-1032,greenleaf,+8801739962626,Honey 500g,2,1300,03/12/2026,placed,card
+ORD-1033,greenleaf,01719-375836,Honey 500g,1,650,06/12/2026,cancelled,COD
+ORD-1034,greenleaf,8801784714297,Honey 500g,2,1300,2026-12-14,shipped,COD
+ORD-1035,greenleaf,01739-962626,Mustard oil 1L,1,340,12 Dec 2026,packed,bKash
+ORD-1036,greenleaf,01719-722233,Chinigura rice 5kg,2,1640,06/12/2026,placed,card
+ORD-1037,greenleaf,+8801797366946,Mustard oil 1L,2,680,2026-12-06,placed,card
+ORD-1038,greenleaf,+8801763241552,Mustard oil 1L,1,340,19 Dec 2026,shipped,bKash
+ORD-1039,greenleaf,01716480894,Mustard oil 1L,2,680,6 Dec 2026,packed,COD
+ORD-1040,greenleaf,01762-992312,Mustard oil 1L,1,340,2026-12-10,,COD
+ORD-1041,greenleaf,+8801766255890,Chinigura rice 5kg,3,2460,2026-12-13,cancelled,card
+ORD-1042,greenleaf,01738-816302,Chinigura rice 5kg,3,2460,13 Dec 2026,,bKash
+ORD-1043,greenleaf,01717-784483,Honey 500g,1,650,02/12/2026,delivered,COD
+ORD-1044,greenleaf,01738816302,Chinigura rice 5kg,1,820,8 Dec 2026,,card
+ORD-1045,greenleaf,01748-870700,Honey 500g,1,650,2026-12-11,delivered,card
+ORD-1046,greenleaf,01768-202938,Honey 500g,2,1300,14/12/2026,delivered,COD
+ORD-1047,greenleaf,01778106871,Honey 500g,2,1300,15 Dec 2026,delivered,bKash
+ORD-1048,greenleaf,01766-255890,Honey 500g,2,1300,2026-12-15,delivered,bKash
+ORD-1049,greenleaf,01717-933677,Mustard oil 1L,2,680,2026-12-04,packed,COD
+ORD-1050,greenleaf,01762992312,Chinigura rice 5kg,2,1640,17 Dec 2026,cancelled,card
+ORD-1051,greenleaf,01719722233,Chinigura rice 5kg,1,820,11 Dec 2026,delivered,card
+ORD-1052,greenleaf,01716480894,Mustard oil 1L,3,1020,2026-12-05,,bKash
+ORD-1053,greenleaf,01721535642,Chinigura rice 5kg,2,1640,2026-12-10,cancelled,COD
+ORD-1054,greenleaf,01719-375836,Honey 500g,2,1300,06/12/2026,delivered,bKash
+ORD-1055,greenleaf,+8801766126116,Mustard oil 1L,3,1020,2026-12-16,delivered,COD
+ORD-1056,greenleaf,8801717784483,Mustard oil 1L,1,340,2026-12-07,delivered,card
+ORD-1057,greenleaf,01716655764,Mustard oil 1L,2,680,06/12/2026,placed,card
+ORD-1058,greenleaf,8801781924865,Mustard oil 1L,2,680,18 Dec 2026,delivered,card
+ORD-1059,greenleaf,+8801785893910,Honey 500g,2,1300,12/12/2026,delivered,COD
+ORD-1010,aurora,+8801742301241,Cotton kurti,2,2900,2026-12-02,,card
+ORD-2001,aurora,01711000001,Jamdani saree,1,6800,2026-12-12,delivered,bKash
+ORD-2002,aurora,+8801711000002,Cotton kurti,1,1450,14/12/2026,delivered,card
+ORD-2001,bytekart,8801711000003,27-inch monitor,1,24500,15 Dec 2026,shipped,card
+ORD-2003,greenleaf,01711-000001,Honey 500g,2,1300,2026-12-18,placed,COD

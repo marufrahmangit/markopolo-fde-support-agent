@@ -1,0 +1,2 @@
+Finance, 18 Dec: "Some customers got their refund twice last night. How many, how much, why, and can it happen again?"
+The provider answers slow requests about 8 seconds after receiving them, and completes them.

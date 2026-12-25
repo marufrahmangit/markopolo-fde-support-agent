@@ -1,0 +1,8 @@
+do_not_push_to_git.txt
+.env
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+*.db
+reports/tmp/

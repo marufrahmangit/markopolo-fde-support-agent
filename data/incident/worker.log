@@ -1,0 +1,339 @@
+2026-12-18T02:00:29+06:00 worker-2 queue.receive msg=m500 order=ORD-3000 visibility_timeout=30s
+2026-12-18T02:00:31+06:00 worker-2 llm.done msg=m500 latency_ms=1825
+2026-12-18T02:00:32+06:00 worker-2 payment.request order=ORD-3000 amount=1900 attempt=1
+2026-12-18T02:00:33+06:00 worker-2 payment.response order=ORD-3000 status=200
+2026-12-18T02:00:34+06:00 worker-2 queue.ack msg=m500
+2026-12-18T02:01:00+06:00 worker-1 queue.receive msg=m501 order=ORD-3001 visibility_timeout=30s
+2026-12-18T02:01:02+06:00 worker-1 llm.done msg=m501 latency_ms=1278
+2026-12-18T02:01:03+06:00 worker-1 payment.request order=ORD-3001 amount=1900 attempt=1
+2026-12-18T02:01:04+06:00 worker-1 payment.response order=ORD-3001 status=200
+2026-12-18T02:01:05+06:00 worker-1 queue.ack msg=m501
+2026-12-18T02:01:40+06:00 worker-2 queue.receive msg=m502 order=ORD-3002 visibility_timeout=30s
+2026-12-18T02:01:42+06:00 worker-2 llm.done msg=m502 latency_ms=2189
+2026-12-18T02:01:43+06:00 worker-2 payment.request order=ORD-3002 amount=1900 attempt=1
+2026-12-18T02:01:44+06:00 worker-2 payment.response order=ORD-3002 status=200
+2026-12-18T02:01:45+06:00 worker-2 queue.ack msg=m502
+2026-12-18T02:02:14+06:00 worker-1 queue.receive msg=m503 order=ORD-3003 visibility_timeout=30s
+2026-12-18T02:02:16+06:00 worker-1 llm.done msg=m503 latency_ms=1814
+2026-12-18T02:02:17+06:00 worker-1 payment.request order=ORD-3003 amount=820 attempt=1
+2026-12-18T02:02:18+06:00 worker-1 payment.response order=ORD-3003 status=200
+2026-12-18T02:02:19+06:00 worker-1 queue.ack msg=m503
+2026-12-18T02:02:38+06:00 worker-1 queue.receive msg=m504 order=ORD-3004 visibility_timeout=30s
+2026-12-18T02:02:40+06:00 worker-1 llm.done msg=m504 latency_ms=2003
+2026-12-18T02:02:41+06:00 worker-1 payment.request order=ORD-3004 amount=820 attempt=1
+2026-12-18T02:02:46+06:00 worker-1 payment.error order=ORD-3004 error=ReadTimeout after=5s
+2026-12-18T02:02:47+06:00 worker-1 payment.request order=ORD-3004 amount=820 attempt=2
+2026-12-18T02:02:48+06:00 worker-1 payment.response order=ORD-3004 status=200
+2026-12-18T02:02:49+06:00 worker-1 queue.ack msg=m504
+2026-12-18T02:03:18+06:00 worker-2 queue.receive msg=m505 order=ORD-3005 visibility_timeout=30s
+2026-12-18T02:03:20+06:00 worker-2 llm.done msg=m505 latency_ms=1827
+2026-12-18T02:03:21+06:00 worker-2 payment.request order=ORD-3005 amount=650 attempt=1
+2026-12-18T02:03:22+06:00 worker-2 payment.response order=ORD-3005 status=200
+2026-12-18T02:03:23+06:00 worker-2 queue.ack msg=m505
+2026-12-18T02:03:53+06:00 worker-1 queue.receive msg=m506 order=ORD-3006 visibility_timeout=30s
+2026-12-18T02:03:55+06:00 worker-1 llm.done msg=m506 latency_ms=2176
+2026-12-18T02:03:56+06:00 worker-1 payment.request order=ORD-3006 amount=1900 attempt=1
+2026-12-18T02:03:57+06:00 worker-1 payment.response order=ORD-3006 status=200
+2026-12-18T02:03:58+06:00 worker-1 queue.ack msg=m506
+2026-12-18T02:04:08+06:00 worker-1 queue.receive msg=m507 order=ORD-3007 visibility_timeout=30s
+2026-12-18T02:04:10+06:00 worker-1 llm.call msg=m507 model=primary
+2026-12-18T02:04:24+06:00 worker-1 queue.receive msg=m508 order=ORD-3008 visibility_timeout=30s
+2026-12-18T02:04:26+06:00 worker-1 llm.done msg=m508 latency_ms=1395
+2026-12-18T02:04:27+06:00 worker-1 payment.request order=ORD-3008 amount=650 attempt=1
+2026-12-18T02:04:28+06:00 worker-1 payment.response order=ORD-3008 status=200
+2026-12-18T02:04:29+06:00 worker-1 queue.ack msg=m508
+2026-12-18T02:04:41+06:00 worker-2 queue.receive msg=m507 order=ORD-3007 visibility_timeout=30s
+2026-12-18T02:04:44+06:00 worker-2 llm.done msg=m507 latency_ms=2100
+2026-12-18T02:04:45+06:00 worker-2 payment.request order=ORD-3007 amount=1900 attempt=1
+2026-12-18T02:04:46+06:00 worker-2 payment.response order=ORD-3007 status=200
+2026-12-18T02:04:51+06:00 worker-1 llm.done msg=m507 latency_ms=41000
+2026-12-18T02:04:52+06:00 worker-1 payment.request order=ORD-3007 amount=1900 attempt=1
+2026-12-18T02:04:53+06:00 worker-1 payment.response order=ORD-3007 status=200
+2026-12-18T02:04:54+06:00 worker-1 queue.ack msg=m507
+2026-12-18T02:04:58+06:00 worker-2 queue.receive msg=m509 order=ORD-3009 visibility_timeout=30s
+2026-12-18T02:05:00+06:00 worker-2 llm.done msg=m509 latency_ms=1568
+2026-12-18T02:05:01+06:00 worker-2 payment.request order=ORD-3009 amount=650 attempt=1
+2026-12-18T02:05:02+06:00 worker-2 payment.response order=ORD-3009 status=200
+2026-12-18T02:05:03+06:00 worker-2 queue.ack msg=m509
+2026-12-18T02:05:27+06:00 worker-1 queue.receive msg=m510 order=ORD-3010 visibility_timeout=30s
+2026-12-18T02:05:29+06:00 worker-1 llm.done msg=m510 latency_ms=1963
+2026-12-18T02:05:30+06:00 worker-1 payment.request order=ORD-3010 amount=1900 attempt=1
+2026-12-18T02:05:31+06:00 worker-1 payment.response order=ORD-3010 status=200
+2026-12-18T02:05:32+06:00 worker-1 queue.ack msg=m510
+2026-12-18T02:05:49+06:00 worker-2 queue.receive msg=m511 order=ORD-3011 visibility_timeout=30s
+2026-12-18T02:05:51+06:00 worker-2 llm.done msg=m511 latency_ms=909
+2026-12-18T02:05:52+06:00 worker-2 payment.request order=ORD-3011 amount=1450 attempt=1
+2026-12-18T02:05:53+06:00 worker-2 payment.response order=ORD-3011 status=200
+2026-12-18T02:05:54+06:00 worker-2 queue.ack msg=m511
+2026-12-18T02:06:25+06:00 worker-2 queue.receive msg=m512 order=ORD-3012 visibility_timeout=30s
+2026-12-18T02:06:27+06:00 worker-2 llm.done msg=m512 latency_ms=2241
+2026-12-18T02:06:28+06:00 worker-2 payment.request order=ORD-3012 amount=650 attempt=1
+2026-12-18T02:06:29+06:00 worker-2 payment.response order=ORD-3012 status=200
+2026-12-18T02:06:30+06:00 worker-2 queue.ack msg=m512
+2026-12-18T02:06:48+06:00 worker-1 queue.receive msg=m513 order=ORD-3013 visibility_timeout=30s
+2026-12-18T02:06:50+06:00 worker-1 llm.done msg=m513 latency_ms=2349
+2026-12-18T02:06:51+06:00 worker-1 payment.request order=ORD-3013 amount=1600 attempt=1
+2026-12-18T02:06:56+06:00 worker-1 payment.error order=ORD-3013 error=ReadTimeout after=5s
+2026-12-18T02:06:57+06:00 worker-1 payment.request order=ORD-3013 amount=1600 attempt=2
+2026-12-18T02:06:58+06:00 worker-1 payment.response order=ORD-3013 status=200
+2026-12-18T02:06:59+06:00 worker-1 queue.ack msg=m513
+2026-12-18T02:07:11+06:00 worker-1 queue.receive msg=m514 order=ORD-3014 visibility_timeout=30s
+2026-12-18T02:07:13+06:00 worker-1 llm.done msg=m514 latency_ms=1950
+2026-12-18T02:07:14+06:00 worker-1 payment.request order=ORD-3014 amount=1450 attempt=1
+2026-12-18T02:07:15+06:00 worker-1 payment.response order=ORD-3014 status=200
+2026-12-18T02:07:16+06:00 worker-1 queue.ack msg=m514
+2026-12-18T02:07:35+06:00 worker-1 queue.receive msg=m515 order=ORD-3015 visibility_timeout=30s
+2026-12-18T02:07:37+06:00 worker-1 llm.done msg=m515 latency_ms=2053
+2026-12-18T02:07:38+06:00 worker-1 payment.request order=ORD-3015 amount=650 attempt=1
+2026-12-18T02:07:39+06:00 worker-1 payment.response order=ORD-3015 status=200
+2026-12-18T02:07:40+06:00 worker-1 queue.ack msg=m515
+2026-12-18T02:08:14+06:00 worker-2 queue.receive msg=m516 order=ORD-3016 visibility_timeout=30s
+2026-12-18T02:08:16+06:00 worker-2 llm.done msg=m516 latency_ms=1120
+2026-12-18T02:08:17+06:00 worker-2 payment.request order=ORD-3016 amount=650 attempt=1
+2026-12-18T02:08:18+06:00 worker-2 payment.response order=ORD-3016 status=200
+2026-12-18T02:08:19+06:00 worker-2 queue.ack msg=m516
+2026-12-18T02:08:38+06:00 worker-1 queue.receive msg=m517 order=ORD-3017 visibility_timeout=30s
+2026-12-18T02:08:40+06:00 worker-1 llm.done msg=m517 latency_ms=934
+2026-12-18T02:08:41+06:00 worker-1 payment.request order=ORD-3017 amount=1600 attempt=1
+2026-12-18T02:08:42+06:00 worker-1 payment.response order=ORD-3017 status=200
+2026-12-18T02:08:43+06:00 worker-1 queue.ack msg=m517
+2026-12-18T02:09:14+06:00 worker-1 queue.receive msg=m518 order=ORD-3018 visibility_timeout=30s
+2026-12-18T02:09:16+06:00 worker-1 llm.done msg=m518 latency_ms=1329
+2026-12-18T02:09:17+06:00 worker-1 payment.request order=ORD-3018 amount=650 attempt=1
+2026-12-18T02:09:18+06:00 worker-1 payment.response order=ORD-3018 status=200
+2026-12-18T02:09:19+06:00 worker-1 queue.ack msg=m518
+2026-12-18T02:09:30+06:00 worker-2 queue.receive msg=m519 order=ORD-3019 visibility_timeout=30s
+2026-12-18T02:09:32+06:00 worker-2 llm.done msg=m519 latency_ms=2351
+2026-12-18T02:09:33+06:00 worker-2 payment.request order=ORD-3019 amount=1600 attempt=1
+2026-12-18T02:09:34+06:00 worker-2 payment.response order=ORD-3019 status=200
+2026-12-18T02:09:35+06:00 worker-2 queue.ack msg=m519
+2026-12-18T02:09:57+06:00 worker-1 queue.receive msg=m520 order=ORD-3020 visibility_timeout=30s
+2026-12-18T02:09:59+06:00 worker-1 llm.call msg=m520 model=primary
+2026-12-18T02:10:30+06:00 worker-2 queue.receive msg=m520 order=ORD-3020 visibility_timeout=30s
+2026-12-18T02:10:30+06:00 worker-2 queue.receive msg=m521 order=ORD-3021 visibility_timeout=30s
+2026-12-18T02:10:32+06:00 worker-2 llm.done msg=m521 latency_ms=1589
+2026-12-18T02:10:33+06:00 worker-2 llm.done msg=m520 latency_ms=2100
+2026-12-18T02:10:33+06:00 worker-2 payment.request order=ORD-3021 amount=820 attempt=1
+2026-12-18T02:10:34+06:00 worker-2 payment.request order=ORD-3020 amount=1600 attempt=1
+2026-12-18T02:10:34+06:00 worker-2 payment.response order=ORD-3021 status=200
+2026-12-18T02:10:35+06:00 worker-2 payment.response order=ORD-3020 status=200
+2026-12-18T02:10:35+06:00 worker-2 queue.ack msg=m521
+2026-12-18T02:10:40+06:00 worker-1 llm.done msg=m520 latency_ms=41000
+2026-12-18T02:10:41+06:00 worker-1 payment.request order=ORD-3020 amount=1600 attempt=1
+2026-12-18T02:10:42+06:00 worker-1 payment.response order=ORD-3020 status=200
+2026-12-18T02:10:43+06:00 worker-1 queue.ack msg=m520
+2026-12-18T02:10:47+06:00 worker-2 queue.receive msg=m522 order=ORD-3022 visibility_timeout=30s
+2026-12-18T02:10:49+06:00 worker-2 llm.done msg=m522 latency_ms=931
+2026-12-18T02:10:50+06:00 worker-2 payment.request order=ORD-3022 amount=1450 attempt=1
+2026-12-18T02:10:55+06:00 worker-2 payment.error order=ORD-3022 error=ReadTimeout after=5s
+2026-12-18T02:10:56+06:00 worker-2 payment.request order=ORD-3022 amount=1450 attempt=2
+2026-12-18T02:10:57+06:00 worker-2 payment.response order=ORD-3022 status=200
+2026-12-18T02:10:58+06:00 worker-2 queue.ack msg=m522
+2026-12-18T02:11:15+06:00 worker-1 queue.receive msg=m523 order=ORD-3023 visibility_timeout=30s
+2026-12-18T02:11:17+06:00 worker-1 llm.done msg=m523 latency_ms=1404
+2026-12-18T02:11:18+06:00 worker-1 payment.request order=ORD-3023 amount=650 attempt=1
+2026-12-18T02:11:19+06:00 worker-1 payment.response order=ORD-3023 status=200
+2026-12-18T02:11:20+06:00 worker-1 queue.ack msg=m523
+2026-12-18T02:11:52+06:00 worker-1 queue.receive msg=m524 order=ORD-3024 visibility_timeout=30s
+2026-12-18T02:11:54+06:00 worker-1 llm.done msg=m524 latency_ms=1022
+2026-12-18T02:11:55+06:00 worker-1 payment.request order=ORD-3024 amount=650 attempt=1
+2026-12-18T02:11:56+06:00 worker-1 payment.response order=ORD-3024 status=200
+2026-12-18T02:11:57+06:00 worker-1 queue.ack msg=m524
+2026-12-18T02:12:21+06:00 worker-1 queue.receive msg=m525 order=ORD-3025 visibility_timeout=30s
+2026-12-18T02:12:23+06:00 worker-1 llm.done msg=m525 latency_ms=2296
+2026-12-18T02:12:24+06:00 worker-1 payment.request order=ORD-3025 amount=1600 attempt=1
+2026-12-18T02:12:25+06:00 worker-1 payment.response order=ORD-3025 status=200
+2026-12-18T02:12:26+06:00 worker-1 queue.ack msg=m525
+2026-12-18T02:12:53+06:00 worker-2 queue.receive msg=m526 order=ORD-3026 visibility_timeout=30s
+2026-12-18T02:12:55+06:00 worker-2 llm.done msg=m526 latency_ms=1942
+2026-12-18T02:12:56+06:00 worker-2 payment.request order=ORD-3026 amount=820 attempt=1
+2026-12-18T02:12:57+06:00 worker-2 payment.response order=ORD-3026 status=200
+2026-12-18T02:12:58+06:00 worker-2 queue.ack msg=m526
+2026-12-18T02:13:14+06:00 worker-2 queue.receive msg=m527 order=ORD-3027 visibility_timeout=30s
+2026-12-18T02:13:16+06:00 worker-2 llm.done msg=m527 latency_ms=2218
+2026-12-18T02:13:17+06:00 worker-2 payment.request order=ORD-3027 amount=820 attempt=1
+2026-12-18T02:13:18+06:00 worker-2 payment.response order=ORD-3027 status=200
+2026-12-18T02:13:19+06:00 worker-2 queue.ack msg=m527
+2026-12-18T02:13:41+06:00 worker-2 queue.receive msg=m528 order=ORD-3028 visibility_timeout=30s
+2026-12-18T02:13:43+06:00 worker-2 llm.done msg=m528 latency_ms=1761
+2026-12-18T02:13:44+06:00 worker-2 payment.request order=ORD-3028 amount=650 attempt=1
+2026-12-18T02:13:45+06:00 worker-2 payment.response order=ORD-3028 status=200
+2026-12-18T02:13:46+06:00 worker-2 queue.ack msg=m528
+2026-12-18T02:14:02+06:00 worker-2 queue.receive msg=m529 order=ORD-3029 visibility_timeout=30s
+2026-12-18T02:14:04+06:00 worker-2 llm.done msg=m529 latency_ms=2113
+2026-12-18T02:14:05+06:00 worker-2 payment.request order=ORD-3029 amount=650 attempt=1
+2026-12-18T02:14:06+06:00 worker-2 payment.response order=ORD-3029 status=200
+2026-12-18T02:14:07+06:00 worker-2 queue.ack msg=m529
+2026-12-18T02:14:26+06:00 worker-1 queue.receive msg=m530 order=ORD-3030 visibility_timeout=30s
+2026-12-18T02:14:28+06:00 worker-1 llm.done msg=m530 latency_ms=1283
+2026-12-18T02:14:29+06:00 worker-1 payment.request order=ORD-3030 amount=650 attempt=1
+2026-12-18T02:14:30+06:00 worker-1 payment.response order=ORD-3030 status=200
+2026-12-18T02:14:31+06:00 worker-1 queue.ack msg=m530
+2026-12-18T02:14:53+06:00 worker-1 queue.receive msg=m531 order=ORD-3031 visibility_timeout=30s
+2026-12-18T02:14:55+06:00 worker-1 llm.done msg=m531 latency_ms=986
+2026-12-18T02:14:56+06:00 worker-1 payment.request order=ORD-3031 amount=1900 attempt=1
+2026-12-18T02:15:01+06:00 worker-1 payment.error order=ORD-3031 error=ReadTimeout after=5s
+2026-12-18T02:15:02+06:00 worker-1 payment.request order=ORD-3031 amount=1900 attempt=2
+2026-12-18T02:15:03+06:00 worker-1 payment.response order=ORD-3031 status=200
+2026-12-18T02:15:04+06:00 worker-1 queue.ack msg=m531
+2026-12-18T02:15:12+06:00 worker-2 queue.receive msg=m532 order=ORD-3032 visibility_timeout=30s
+2026-12-18T02:15:14+06:00 worker-2 llm.done msg=m532 latency_ms=1428
+2026-12-18T02:15:15+06:00 worker-2 payment.request order=ORD-3032 amount=820 attempt=1
+2026-12-18T02:15:16+06:00 worker-2 payment.response order=ORD-3032 status=200
+2026-12-18T02:15:17+06:00 worker-2 queue.ack msg=m532
+2026-12-18T02:15:27+06:00 worker-2 queue.receive msg=m533 order=ORD-3033 visibility_timeout=30s
+2026-12-18T02:15:29+06:00 worker-2 llm.call msg=m533 model=primary
+2026-12-18T02:15:51+06:00 worker-1 queue.receive msg=m534 order=ORD-3034 visibility_timeout=30s
+2026-12-18T02:15:53+06:00 worker-1 llm.done msg=m534 latency_ms=1052
+2026-12-18T02:15:54+06:00 worker-1 payment.request order=ORD-3034 amount=1600 attempt=1
+2026-12-18T02:15:55+06:00 worker-1 payment.response order=ORD-3034 status=200
+2026-12-18T02:15:56+06:00 worker-1 queue.ack msg=m534
+2026-12-18T02:16:00+06:00 worker-1 queue.receive msg=m533 order=ORD-3033 visibility_timeout=30s
+2026-12-18T02:16:03+06:00 worker-1 llm.done msg=m533 latency_ms=2100
+2026-12-18T02:16:04+06:00 worker-1 payment.request order=ORD-3033 amount=1900 attempt=1
+2026-12-18T02:16:05+06:00 worker-1 payment.response order=ORD-3033 status=200
+2026-12-18T02:16:08+06:00 worker-1 queue.receive msg=m535 order=ORD-3035 visibility_timeout=30s
+2026-12-18T02:16:10+06:00 worker-2 llm.done msg=m533 latency_ms=41000
+2026-12-18T02:16:10+06:00 worker-1 llm.done msg=m535 latency_ms=931
+2026-12-18T02:16:11+06:00 worker-2 payment.request order=ORD-3033 amount=1900 attempt=1
+2026-12-18T02:16:11+06:00 worker-1 payment.request order=ORD-3035 amount=820 attempt=1
+2026-12-18T02:16:12+06:00 worker-2 payment.response order=ORD-3033 status=200
+2026-12-18T02:16:12+06:00 worker-1 payment.response order=ORD-3035 status=200
+2026-12-18T02:16:13+06:00 worker-2 queue.ack msg=m533
+2026-12-18T02:16:13+06:00 worker-1 queue.ack msg=m535
+2026-12-18T02:16:42+06:00 worker-2 queue.receive msg=m536 order=ORD-3036 visibility_timeout=30s
+2026-12-18T02:16:44+06:00 worker-2 llm.done msg=m536 latency_ms=2174
+2026-12-18T02:16:45+06:00 worker-2 payment.request order=ORD-3036 amount=1450 attempt=1
+2026-12-18T02:16:46+06:00 worker-2 payment.response order=ORD-3036 status=200
+2026-12-18T02:16:47+06:00 worker-2 queue.ack msg=m536
+2026-12-18T02:17:11+06:00 worker-2 queue.receive msg=m537 order=ORD-3037 visibility_timeout=30s
+2026-12-18T02:17:13+06:00 worker-2 llm.done msg=m537 latency_ms=2076
+2026-12-18T02:17:14+06:00 worker-2 payment.request order=ORD-3037 amount=820 attempt=1
+2026-12-18T02:17:15+06:00 worker-2 payment.response order=ORD-3037 status=200
+2026-12-18T02:17:16+06:00 worker-2 queue.ack msg=m537
+2026-12-18T02:17:30+06:00 worker-1 queue.receive msg=m538 order=ORD-3038 visibility_timeout=30s
+2026-12-18T02:17:32+06:00 worker-1 llm.done msg=m538 latency_ms=2184
+2026-12-18T02:17:33+06:00 worker-1 payment.request order=ORD-3038 amount=1600 attempt=1
+2026-12-18T02:17:34+06:00 worker-1 payment.response order=ORD-3038 status=200
+2026-12-18T02:17:35+06:00 worker-1 queue.ack msg=m538
+2026-12-18T02:17:49+06:00 worker-1 queue.receive msg=m539 order=ORD-3039 visibility_timeout=30s
+2026-12-18T02:17:51+06:00 worker-1 llm.done msg=m539 latency_ms=2150
+2026-12-18T02:17:52+06:00 worker-1 payment.request order=ORD-3039 amount=1450 attempt=1
+2026-12-18T02:17:53+06:00 worker-1 payment.response order=ORD-3039 status=200
+2026-12-18T02:17:54+06:00 worker-1 queue.ack msg=m539
+2026-12-18T02:18:11+06:00 worker-1 queue.receive msg=m540 order=ORD-3040 visibility_timeout=30s
+2026-12-18T02:18:13+06:00 worker-1 llm.done msg=m540 latency_ms=2414
+2026-12-18T02:18:14+06:00 worker-1 payment.request order=ORD-3040 amount=820 attempt=1
+2026-12-18T02:18:19+06:00 worker-1 payment.error order=ORD-3040 error=ReadTimeout after=5s
+2026-12-18T02:18:20+06:00 worker-1 payment.request order=ORD-3040 amount=820 attempt=2
+2026-12-18T02:18:21+06:00 worker-1 payment.response order=ORD-3040 status=200
+2026-12-18T02:18:22+06:00 worker-1 queue.ack msg=m540
+2026-12-18T02:18:46+06:00 worker-1 queue.receive msg=m541 order=ORD-3041 visibility_timeout=30s
+2026-12-18T02:18:48+06:00 worker-1 llm.done msg=m541 latency_ms=2306
+2026-12-18T02:18:49+06:00 worker-1 payment.request order=ORD-3041 amount=1900 attempt=1
+2026-12-18T02:18:50+06:00 worker-1 payment.response order=ORD-3041 status=200
+2026-12-18T02:18:51+06:00 worker-1 queue.ack msg=m541
+2026-12-18T02:19:13+06:00 worker-1 queue.receive msg=m542 order=ORD-3042 visibility_timeout=30s
+2026-12-18T02:19:15+06:00 worker-1 llm.done msg=m542 latency_ms=1763
+2026-12-18T02:19:16+06:00 worker-1 payment.request order=ORD-3042 amount=1600 attempt=1
+2026-12-18T02:19:17+06:00 worker-1 payment.response order=ORD-3042 status=200
+2026-12-18T02:19:18+06:00 worker-1 queue.ack msg=m542
+2026-12-18T02:19:29+06:00 worker-1 queue.receive msg=m543 order=ORD-3043 visibility_timeout=30s
+2026-12-18T02:19:31+06:00 worker-1 llm.done msg=m543 latency_ms=979
+2026-12-18T02:19:32+06:00 worker-1 payment.request order=ORD-3043 amount=650 attempt=1
+2026-12-18T02:19:33+06:00 worker-1 payment.response order=ORD-3043 status=200
+2026-12-18T02:19:34+06:00 worker-1 queue.ack msg=m543
+2026-12-18T02:20:00+06:00 worker-1 queue.receive msg=m544 order=ORD-3044 visibility_timeout=30s
+2026-12-18T02:20:02+06:00 worker-1 llm.done msg=m544 latency_ms=2415
+2026-12-18T02:20:03+06:00 worker-1 payment.request order=ORD-3044 amount=1450 attempt=1
+2026-12-18T02:20:04+06:00 worker-1 payment.response order=ORD-3044 status=200
+2026-12-18T02:20:05+06:00 worker-1 queue.ack msg=m544
+2026-12-18T02:20:37+06:00 worker-2 queue.receive msg=m545 order=ORD-3045 visibility_timeout=30s
+2026-12-18T02:20:39+06:00 worker-2 llm.done msg=m545 latency_ms=1761
+2026-12-18T02:20:40+06:00 worker-2 payment.request order=ORD-3045 amount=1600 attempt=1
+2026-12-18T02:20:41+06:00 worker-2 payment.response order=ORD-3045 status=200
+2026-12-18T02:20:42+06:00 worker-2 queue.ack msg=m545
+2026-12-18T02:21:11+06:00 worker-2 queue.receive msg=m546 order=ORD-3046 visibility_timeout=30s
+2026-12-18T02:21:13+06:00 worker-2 llm.call msg=m546 model=primary
+2026-12-18T02:21:42+06:00 worker-1 queue.receive msg=m547 order=ORD-3047 visibility_timeout=30s
+2026-12-18T02:21:44+06:00 worker-1 queue.receive msg=m546 order=ORD-3046 visibility_timeout=30s
+2026-12-18T02:21:44+06:00 worker-1 llm.done msg=m547 latency_ms=1158
+2026-12-18T02:21:45+06:00 worker-1 payment.request order=ORD-3047 amount=820 attempt=1
+2026-12-18T02:21:46+06:00 worker-1 payment.response order=ORD-3047 status=200
+2026-12-18T02:21:47+06:00 worker-1 llm.done msg=m546 latency_ms=2100
+2026-12-18T02:21:47+06:00 worker-1 queue.ack msg=m547
+2026-12-18T02:21:48+06:00 worker-1 payment.request order=ORD-3046 amount=1600 attempt=1
+2026-12-18T02:21:49+06:00 worker-1 payment.response order=ORD-3046 status=200
+2026-12-18T02:21:54+06:00 worker-2 llm.done msg=m546 latency_ms=41000
+2026-12-18T02:21:55+06:00 worker-2 payment.request order=ORD-3046 amount=1600 attempt=1
+2026-12-18T02:21:56+06:00 worker-2 payment.response order=ORD-3046 status=200
+2026-12-18T02:21:57+06:00 worker-2 queue.ack msg=m546
+2026-12-18T02:22:04+06:00 worker-1 queue.receive msg=m548 order=ORD-3048 visibility_timeout=30s
+2026-12-18T02:22:06+06:00 worker-1 llm.done msg=m548 latency_ms=1473
+2026-12-18T02:22:07+06:00 worker-1 payment.request order=ORD-3048 amount=1600 attempt=1
+2026-12-18T02:22:08+06:00 worker-1 payment.response order=ORD-3048 status=200
+2026-12-18T02:22:09+06:00 worker-1 queue.ack msg=m548
+2026-12-18T02:22:25+06:00 worker-1 queue.receive msg=m549 order=ORD-3049 visibility_timeout=30s
+2026-12-18T02:22:27+06:00 worker-1 llm.done msg=m549 latency_ms=1041
+2026-12-18T02:22:28+06:00 worker-1 payment.request order=ORD-3049 amount=820 attempt=1
+2026-12-18T02:22:33+06:00 worker-1 payment.error order=ORD-3049 error=ReadTimeout after=5s
+2026-12-18T02:22:34+06:00 worker-1 payment.request order=ORD-3049 amount=820 attempt=2
+2026-12-18T02:22:35+06:00 worker-1 payment.response order=ORD-3049 status=200
+2026-12-18T02:22:36+06:00 worker-1 queue.ack msg=m549
+2026-12-18T02:22:48+06:00 worker-2 queue.receive msg=m550 order=ORD-3050 visibility_timeout=30s
+2026-12-18T02:22:50+06:00 worker-2 llm.done msg=m550 latency_ms=1410
+2026-12-18T02:22:51+06:00 worker-2 payment.request order=ORD-3050 amount=1600 attempt=1
+2026-12-18T02:22:52+06:00 worker-2 payment.response order=ORD-3050 status=200
+2026-12-18T02:22:53+06:00 worker-2 queue.ack msg=m550
+2026-12-18T02:23:04+06:00 worker-1 queue.receive msg=m551 order=ORD-3051 visibility_timeout=30s
+2026-12-18T02:23:06+06:00 worker-1 llm.done msg=m551 latency_ms=1477
+2026-12-18T02:23:07+06:00 worker-1 payment.request order=ORD-3051 amount=650 attempt=1
+2026-12-18T02:23:08+06:00 worker-1 payment.response order=ORD-3051 status=200
+2026-12-18T02:23:09+06:00 worker-1 queue.ack msg=m551
+2026-12-18T02:23:30+06:00 worker-1 queue.receive msg=m552 order=ORD-3052 visibility_timeout=30s
+2026-12-18T02:23:32+06:00 worker-1 llm.done msg=m552 latency_ms=1088
+2026-12-18T02:23:33+06:00 worker-1 payment.request order=ORD-3052 amount=1900 attempt=1
+2026-12-18T02:23:34+06:00 worker-1 payment.response order=ORD-3052 status=200
+2026-12-18T02:23:35+06:00 worker-1 queue.ack msg=m552
+2026-12-18T02:23:56+06:00 worker-2 queue.receive msg=m553 order=ORD-3053 visibility_timeout=30s
+2026-12-18T02:23:58+06:00 worker-2 llm.done msg=m553 latency_ms=1577
+2026-12-18T02:23:59+06:00 worker-2 payment.request order=ORD-3053 amount=820 attempt=1
+2026-12-18T02:24:00+06:00 worker-2 payment.response order=ORD-3053 status=200
+2026-12-18T02:24:01+06:00 worker-2 queue.ack msg=m553
+2026-12-18T02:24:32+06:00 worker-1 queue.receive msg=m554 order=ORD-3054 visibility_timeout=30s
+2026-12-18T02:24:34+06:00 worker-1 llm.done msg=m554 latency_ms=2108
+2026-12-18T02:24:35+06:00 worker-1 payment.request order=ORD-3054 amount=1900 attempt=1
+2026-12-18T02:24:36+06:00 worker-1 payment.response order=ORD-3054 status=200
+2026-12-18T02:24:37+06:00 worker-1 queue.ack msg=m554
+2026-12-18T02:24:48+06:00 worker-2 queue.receive msg=m555 order=ORD-3055 visibility_timeout=30s
+2026-12-18T02:24:50+06:00 worker-2 llm.done msg=m555 latency_ms=1632
+2026-12-18T02:24:51+06:00 worker-2 payment.request order=ORD-3055 amount=650 attempt=1
+2026-12-18T02:24:52+06:00 worker-2 payment.response order=ORD-3055 status=200
+2026-12-18T02:24:53+06:00 worker-2 queue.ack msg=m555
+2026-12-18T02:25:25+06:00 worker-1 queue.receive msg=m556 order=ORD-3056 visibility_timeout=30s
+2026-12-18T02:25:27+06:00 worker-1 llm.done msg=m556 latency_ms=943
+2026-12-18T02:25:28+06:00 worker-1 payment.request order=ORD-3056 amount=1450 attempt=1
+2026-12-18T02:25:29+06:00 worker-1 payment.response order=ORD-3056 status=200
+2026-12-18T02:25:30+06:00 worker-1 queue.ack msg=m556
+2026-12-18T02:25:59+06:00 worker-2 queue.receive msg=m557 order=ORD-3057 visibility_timeout=30s
+2026-12-18T02:26:01+06:00 worker-2 llm.done msg=m557 latency_ms=1037
+2026-12-18T02:26:02+06:00 worker-2 payment.request order=ORD-3057 amount=650 attempt=1
+2026-12-18T02:26:03+06:00 worker-2 payment.response order=ORD-3057 status=200
+2026-12-18T02:26:04+06:00 worker-2 queue.ack msg=m557
+2026-12-18T02:26:37+06:00 worker-2 queue.receive msg=m558 order=ORD-3058 visibility_timeout=30s
+2026-12-18T02:26:39+06:00 worker-2 llm.done msg=m558 latency_ms=1179
+2026-12-18T02:26:40+06:00 worker-2 payment.request order=ORD-3058 amount=1450 attempt=1
+2026-12-18T02:26:45+06:00 worker-2 payment.error order=ORD-3058 error=ReadTimeout after=5s
+2026-12-18T02:26:46+06:00 worker-2 payment.request order=ORD-3058 amount=1450 attempt=2
+2026-12-18T02:26:47+06:00 worker-2 payment.response order=ORD-3058 status=200
+2026-12-18T02:26:48+06:00 worker-2 queue.ack msg=m558
+2026-12-18T02:26:54+06:00 worker-2 queue.receive msg=m559 order=ORD-3059 visibility_timeout=30s
+2026-12-18T02:26:56+06:00 worker-2 llm.call msg=m559 model=primary
+2026-12-18T02:27:27+06:00 worker-1 queue.receive msg=m559 order=ORD-3059 visibility_timeout=30s
+2026-12-18T02:27:30+06:00 worker-1 llm.done msg=m559 latency_ms=2100
+2026-12-18T02:27:31+06:00 worker-1 payment.request order=ORD-3059 amount=650 attempt=1
+2026-12-18T02:27:32+06:00 worker-1 payment.response order=ORD-3059 status=200
+2026-12-18T02:27:37+06:00 worker-2 llm.done msg=m559 latency_ms=41000
+2026-12-18T02:27:38+06:00 worker-2 payment.request order=ORD-3059 amount=650 attempt=1
+2026-12-18T02:27:39+06:00 worker-2 payment.response order=ORD-3059 status=200
+2026-12-18T02:27:40+06:00 worker-2 queue.ack msg=m559
