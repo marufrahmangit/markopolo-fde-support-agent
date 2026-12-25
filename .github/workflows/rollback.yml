@@ -1,0 +1,31 @@
+name: Rollback
+
+on:
+  workflow_dispatch:
+    inputs:
+      deploy_id:
+        description: Deploy to go back to (empty means the previous live one)
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+concurrency: render-release  # one release or rollback at a time
+
+jobs:
+  rollback:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - run: pip install httpx
+      - name: Roll back
+        env:
+          RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
+          RENDER_SERVICE_ID: ${{ secrets.RENDER_SERVICE_ID }}
+          DEPLOY_ID: ${{ inputs.deploy_id }}  # through the environment, so it is never run as code
+        run: python infra/render_release.py rollback "$DEPLOY_ID"

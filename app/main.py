@@ -1,5 +1,6 @@
 """FastAPI application entry point and HTTP routes."""
 import logging
+import os
 import threading
 from contextlib import asynccontextmanager
 from typing import Annotated
@@ -7,10 +8,11 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, FastAPI, HTTPException
 from pydantic import AwareDatetime, BaseModel, Field, StringConstraints
 
-from app import actions, agent, approvals, audit, llm, policies, refunds
+from app import actions, agent, approvals, audit, db, llm, policies, refunds
 from app.orders import TENANTS, normalise_phone
 
 WORKER_EVERY_S = 1
+HEALTH_DB_TIMEOUT_S = 2  # answer the health check even if the database does not
 NO_NUL = r"^[^\x00]*$"  # Postgres text cannot hold that character
 
 
@@ -30,12 +32,16 @@ def background(stop):
 @asynccontextmanager
 async def lifespan(app):
     logging.getLogger("uvicorn.error").info("LLM_MODE=%s", llm.mode())
+    db.init()  # safe to repeat; here because a free Render service has no preDeployCommand
     stop = threading.Event()
-    worker = threading.Thread(target=background, args=(stop,), daemon=True)
-    worker.start()
+    workers = [threading.Thread(target=background, args=(stop,), daemon=True)
+               for _ in range(int(os.getenv("REFUND_WORKERS") or 3))]
+    for worker in workers:
+        worker.start()
     yield
     stop.set()
-    worker.join(timeout=2 * refunds.TIMEOUT_S + 1)  # let the attempt in progress finish
+    for worker in workers:
+        worker.join(timeout=2 * refunds.TIMEOUT_S + 1)  # let the attempt in progress finish
 
 
 app = FastAPI(lifespan=lifespan)
@@ -53,7 +59,15 @@ class Event(BaseModel):
 
 @app.get("/health")
 def health():
-    return {"status": "ok", "llm_mode": llm.mode()}
+    try:
+        with db.connection(timeout=HEALTH_DB_TIMEOUT_S) as conn:
+            conn.execute("SELECT 1")
+        database = "ok"
+    except Exception:
+        logging.exception("health check cannot reach the database")
+        database = "error"
+    return {"status": "ok", "llm_mode": llm.mode(),
+            "commit": os.getenv("RENDER_GIT_COMMIT") or "local", "db": database}
 
 
 @app.post("/webhook")

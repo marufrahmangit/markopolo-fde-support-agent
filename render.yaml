@@ -1,0 +1,39 @@
+# Render Blueprint. See infra/README.md.
+# autoDeployTrigger is off: .github/workflows/ci.yml decides what gets released.
+services:
+  - type: web
+    name: fde-support-app
+    runtime: python
+    plan: free
+    region: singapore
+    autoDeployTrigger: "off"
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.12.8"
+      - key: LLM_MODE
+        value: live
+      # entered by hand in the dashboard, never stored here
+      - key: DATABASE_URL
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GROQ_API_KEY
+        sync: false
+      - key: APPROVER_TOKEN
+        sync: false
+      - key: ADMIN_TOKEN
+        sync: false
+      - key: PAYMENTS_URL  # the mock's public https URL
+        sync: false
+
+  - type: web
+    name: fde-mock-payments
+    runtime: python
+    plan: free
+    region: singapore
+    autoDeployTrigger: "off"
+    buildCommand: "true"  # standard library only
+    startCommand: python data/mock_payments.py  # reads PORT

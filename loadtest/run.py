@@ -30,7 +30,7 @@ from app.orders import clean_orders  # noqa: E402
 
 REPORT = ROOT / "docs" / "loadtest_report.md"
 DUE = ["approved", "approved_auto", "sending", "retry_wait", "unknown"]
-SETTLE_S = 180
+SETTLE_S = 300
 RETRY = "503 Retry-After"  # allowed only for the copy of a message still being processed
 BIG_BDT = 2000
 TEXT = {

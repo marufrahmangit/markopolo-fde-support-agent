@@ -4,6 +4,7 @@ import os
 import socket
 import subprocess
 import sys
+import threading
 import time
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
@@ -17,6 +18,7 @@ from psycopg.types.json import Jsonb
 from test_webhook import E01, client, decisions_and_actions, post, query  # noqa: F401
 
 from app import agent, refunds
+from app.main import app
 
 MOCK_PAYMENTS = Path(__file__).resolve().parent.parent / "data" / "mock_payments.py"
 TOKEN = {"X-Approver-Token": "test-token"}
@@ -196,6 +198,34 @@ def test_provider_that_cannot_be_asked_is_not_paid(use, monkeypatch):
         transport=httpx.MockTransport(down), base_url="http://payments"))
     add_refund()
     assert step()["state"] == "unknown"
+
+
+def test_three_workers_never_send_the_same_refund_twice(use, monkeypatch):
+    fake = use()
+    senders = set()
+
+    def slow(request):  # slow enough that the workers are sending at the same time
+        if request.method == "POST":
+            senders.add(threading.get_ident())
+            time.sleep(0.05)
+        return fake(request)
+
+    monkeypatch.setattr(refunds, "provider", lambda: httpx.Client(
+        transport=httpx.MockTransport(slow), base_url="http://payments"))
+    monkeypatch.delenv("REFUND_WORKERS", raising=False)  # the default is 3
+    for number in range(30):
+        add_refund(order_id=f"ORD-{number}")
+
+    unfinished = "SELECT 1 FROM actions WHERE state <> 'succeeded' LIMIT 1"
+    with TestClient(app):  # startup starts the workers
+        deadline = time.monotonic() + 30
+        while query(unfinished) and time.monotonic() < deadline:
+            time.sleep(0.1)
+
+    assert not query(unfinished)
+    assert len(senders) == 3
+    assert Counter(fake.posts) == Counter(f"aurora:ORD-{n}:refund" for n in range(30))
+    assert {a["attempts"] for a in query("SELECT attempts FROM actions")} == {1}
 
 
 # --- approvals ---

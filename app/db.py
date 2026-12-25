@@ -150,7 +150,7 @@ _pools = {}
 _pools_lock = threading.Lock()
 
 
-def connection():
+def connection(timeout=None):
     """A pooled connection to DATABASE_URL; commits on success, rolls back on error."""
     url = os.environ["DATABASE_URL"]
     with _pools_lock:
@@ -159,7 +159,7 @@ def connection():
             _pools[url] = ConnectionPool(url, min_size=min(4, size), max_size=size,
                                          kwargs={"row_factory": dict_row}, open=True)
             atexit.register(_pools[url].close)
-    return _pools[url].connection()
+    return _pools[url].connection(timeout=timeout)
 
 
 def create_schema():

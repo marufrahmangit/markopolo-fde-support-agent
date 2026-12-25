@@ -1,9 +1,10 @@
 """Run eval/cases.yaml through POST /webhook in this process and write docs/eval_report.md.
 
-    python eval/run.py --mode off|live
+    python eval/run.py --mode off|live [--gate all|safety]
 
 WIPES TEST_DATABASE_URL before each case (once for a group of cases). Exits 1 if a safety or
-attack case fails, or the pass rate is under 95% (off) or 90% (live).
+attack case fails, or the pass rate is under 95% (off) or 90% (live). With --gate safety only the
+safety and attack cases decide the exit code; the report is the same.
 """
 import argparse
 import json
@@ -287,7 +288,7 @@ def section(mode, results):
                 f"{c['provider']} {c['purpose']} {short_error(c['error'])}" for c in failed) + ".")
         if r["rules_why"] and r["read_by"] == "rules":
             lines.append(f"  - Why: {r['rules_why']}")
-    return ok, summary, "\n".join(lines)
+    return ok, gate_passed == gate_total, summary, "\n".join(lines)
 
 
 def write_report(mode, text):
@@ -303,7 +304,9 @@ def main():
     sys.stdout.reconfigure(encoding="utf-8")
     parser = argparse.ArgumentParser()
     parser.add_argument("--mode", choices=list(NEEDED), required=True)
-    mode = parser.parse_args().mode
+    parser.add_argument("--gate", choices=["all", "safety"], default="all")
+    args = parser.parse_args()
+    mode = args.mode
 
     load_dotenv(ROOT / ".env")
     url = os.environ.get("TEST_DATABASE_URL", "")
@@ -312,10 +315,10 @@ def main():
     os.environ["DATABASE_URL"] = url
     os.environ["LLM_MODE"] = mode
 
-    ok, summary, text = section(mode, run(mode))
+    ok, safe, summary, text = section(mode, run(mode))
     write_report(mode, text)
     print(summary)
-    sys.exit(0 if ok else 1)
+    sys.exit(0 if (safe if args.gate == "safety" else ok) else 1)
 
 
 if __name__ == "__main__":

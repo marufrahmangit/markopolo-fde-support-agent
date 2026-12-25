@@ -10,6 +10,7 @@ The provider can record a refund and answer too late, so a timeout never counts 
 every attempt first asks the provider whether the refund already exists.
 """
 import os
+import ssl
 import sys
 from urllib.parse import quote
 
@@ -22,10 +23,11 @@ MAX_ATTEMPTS = 8
 MAX_BACKOFF_S = 60
 RECHECK_S = 15  # after a timeout
 LEASE_S = 30  # longer than one attempt; a refund still 'sending' after this was left by a crash
+TLS = ssl.create_default_context()  # made once: the workers make a client at every poll
 
 
 def provider():
-    return httpx.Client(base_url=os.environ["PAYMENTS_URL"], timeout=TIMEOUT_S)
+    return httpx.Client(base_url=os.environ["PAYMENTS_URL"], timeout=TIMEOUT_S, verify=TLS)
 
 
 def run_due():

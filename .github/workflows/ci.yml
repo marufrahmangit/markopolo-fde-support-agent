@@ -1,0 +1,122 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+env:
+  TEST_DATABASE_URL: postgresql://support:support@localhost:5432/support_test
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: support
+          POSTGRES_PASSWORD: support  # a throwaway database inside this job
+          POSTGRES_DB: support_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U support -d support_test"
+          --health-interval 2s
+          --health-retries 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - run: pytest -q
+      - name: Evaluation without a model
+        run: |
+          rm -f docs/eval_report.md  # so the artifact holds only what this run wrote
+          python eval/run.py --mode off
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: eval-report-off
+          path: docs/eval_report.md
+          if-no-files-found: ignore
+
+  eval-live:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: support
+          POSTGRES_PASSWORD: support
+          POSTGRES_DB: support_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U support -d support_test"
+          --health-interval 2s
+          --health-retries 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - name: Evaluation with the models (only safety and attack cases block)
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+        run: |
+          if [ -z "$GEMINI_API_KEY" ] || [ -z "$GROQ_API_KEY" ]; then
+            echo "::error::set the GEMINI_API_KEY and GROQ_API_KEY secrets"
+            exit 1
+          fi
+          rm -f docs/eval_report.md
+          python eval/run.py --mode live --gate safety
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: eval-report-live
+          path: docs/eval_report.md
+          if-no-files-found: ignore
+
+  deploy:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [test, eval-live]
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    concurrency: render-release  # one release or rollback at a time
+    env:
+      RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
+      RENDER_SERVICE_ID: ${{ secrets.RENDER_SERVICE_ID }}
+      RENDER_DEPLOY_HOOK_URL: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
+      APP_URL: ${{ secrets.APP_URL }}
+      ADMIN_TOKEN: ${{ secrets.ADMIN_TOKEN }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - run: pip install httpx
+      - name: Record the live deploy
+        id: before
+        run: |
+          id=$(python infra/render_release.py current)
+          echo "id=$id" >> "$GITHUB_OUTPUT"
+      - name: Deploy this commit
+        run: |
+          id=$(python infra/render_release.py deploy --commit "$GITHUB_SHA")
+          python infra/render_release.py wait "$id"
+      - name: Smoke test
+        run: python infra/render_release.py smoke --commit "$GITHUB_SHA"
+      - name: Roll back
+        if: failure() && steps.before.outputs.id != ''
+        run: python infra/render_release.py rollback "${{ steps.before.outputs.id }}"

@@ -5,6 +5,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 from pathlib import Path
 
+import psycopg
 import pytest
 from fastapi.testclient import TestClient
 
@@ -207,3 +208,13 @@ def test_missing_field_and_health(client):
     assert client.post("/webhook", json=event).status_code == 422
     health = client.get("/health").json()
     assert health["status"] == "ok" and health["llm_mode"] in ("live", "off")
+    assert (health["commit"], health["db"]) == ("local", "ok")
+
+
+def test_health_with_the_database_down(client, monkeypatch):
+    def down(**_):
+        raise psycopg.OperationalError("down")
+    monkeypatch.setattr(db, "connection", down)
+    monkeypatch.setenv("RENDER_GIT_COMMIT", "abc123")
+    health = client.get("/health").json()
+    assert (health["status"], health["commit"], health["db"]) == ("ok", "abc123", "error")

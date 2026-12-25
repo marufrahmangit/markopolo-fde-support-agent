@@ -1,0 +1,27 @@
+name: Keep alive
+
+# free Render services sleep after 15 minutes without a request
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      APP_URL: ${{ secrets.APP_URL }}
+      PAYMENTS_URL: ${{ secrets.PAYMENTS_URL }}
+    steps:
+      - name: App
+        run: |
+          [ -n "$APP_URL" ] || { echo "APP_URL is not set yet"; exit 0; }
+          curl -fsS --max-time 90 -o /dev/null "${APP_URL%/}/health"
+      - name: Mock payment provider
+        if: always()
+        run: |
+          [ -n "$PAYMENTS_URL" ] || { echo "PAYMENTS_URL is not set yet"; exit 0; }
+          curl -fsS --max-time 90 -o /dev/null "${PAYMENTS_URL%/}/refunds?tenant=ping"
