@@ -277,7 +277,7 @@ def template_reply(outcome, facts, language):
 POLL_S = 0.05
 PROCESSING_WAIT_S = 5.0
 EARLIER_WAIT_S = 20.0  # for an earlier message that is here but not decided yet
-STUCK_AFTER_S = 30  # longer than any reply takes to write: the app died after deciding
+STUCK_AFTER_S = 30  # an unfinished event this old was left by a request that died
 
 
 class EventIdReused(Exception):
@@ -290,16 +290,16 @@ def handle_event(llm, tenant, phone, event_id, seq, sent_at, text):
     Safe to repeat: the decision commits together with the event leaving 'received'.
     """
     started = time.monotonic()
-    event = _store_event(tenant, phone, event_id, seq, sent_at, text)
+    event, ours = _store_event(tenant, phone, event_id, seq, sent_at, text)
     if event["from_phone"] != phone:
         raise EventIdReused(event_id)
     # a retry is answered from what was stored first, not from what it carries now
     seq, sent_at, text = event["seq"], event["sent_at"], event["text"]
+    if not ours:  # a copy: the message is not read again
+        return _answer_duplicate(tenant, event_id, text, started)
 
-    # read the message before any lock, holding no connection; a decided event needs no reading
-    reading = None
-    if event["state"] == "received":
-        reading = llm.extract(text, tenant=tenant, event_id=event_id)
+    # read the message before any lock, holding no connection
+    reading = llm.extract(text, tenant=tenant, event_id=event_id)
 
     waiting_since = time.monotonic()
     gap_wait = float(os.getenv("GAP_WAIT_S") or 2)
@@ -379,7 +379,10 @@ def _ms_since(started):
 
 
 def _store_event(tenant, phone, event_id, seq, sent_at, text):
-    """The event as first stored."""
+    """The event as first stored, and whether this request is the one to handle it.
+
+    It is if the event is new, or if it was stored long ago and never decided.
+    """
     with db.connection() as conn:
         event = conn.execute(
             "INSERT INTO events (tenant, event_id, from_phone, seq, sent_at, text)"
@@ -392,10 +395,13 @@ def _store_event(tenant, phone, event_id, seq, sent_at, text):
                 inputs={"from": phone, "seq": seq, "sent_at": sent_at.isoformat(), "text": text},
                 event_id=event_id,
             )
-            return event
-        return conn.execute(
-            "SELECT * FROM events WHERE tenant = %s AND event_id = %s", (tenant, event_id)
+            return event, True
+        event = conn.execute(
+            "SELECT *, state = 'received' AND received_at < now() - make_interval(secs => %s)"
+            " AS abandoned FROM events WHERE tenant = %s AND event_id = %s",
+            (STUCK_AFTER_S, tenant, event_id),
         ).fetchone()
+        return event, event["abandoned"]
 
 
 def _lock_conversation(conn, tenant, phone):

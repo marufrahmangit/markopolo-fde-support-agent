@@ -2,6 +2,7 @@
 import json
 import re
 from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime
 from pathlib import Path
 
 import pytest
@@ -146,6 +147,21 @@ def test_event_still_being_answered(client, monkeypatch):
     assert (waiting["outcome"], waiting["duplicate"], waiting["actions"]) == (
         "working_on_it", True, [])
     assert decisions_and_actions() == before
+
+
+@pytest.mark.parametrize("age_s, outcome", [
+    (0, "working_on_it"),  # its first request may still be reading it
+    (31, "refund_pending_approval"),  # its first request died before deciding
+])
+def test_copy_of_an_undecided_event(client, monkeypatch, age_s, outcome):
+    monkeypatch.setattr(agent, "PROCESSING_WAIT_S", 0.2)
+    agent._store_event("aurora", E01["from"], "e01", 1, datetime.fromisoformat(E01["sent_at"]),
+                       E01["text"])
+    with db.connection() as conn:
+        conn.execute("UPDATE events SET received_at = now() - make_interval(secs => %s)", (age_s,))
+    reply = post(client, E01)
+    assert (reply["outcome"], reply["duplicate"]) == (outcome, age_s == 0)
+    assert len(query("SELECT 1 FROM llm_calls")) == (age_s > 0)  # a copy is not read again
 
 
 def test_event_id_of_another_sender(client):

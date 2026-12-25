@@ -27,6 +27,10 @@ class MissingKey(Exception):
     pass
 
 
+class ForcedDown(Exception):
+    """LLM_DOWN names this provider (or "all"), to test what happens during an outage."""
+
+
 def _key(name):
     value = (os.getenv(name) or "").strip()
     if not value:
@@ -317,6 +321,8 @@ class LLM:
             result = error = None
             unsafe = False
             try:
+                if os.getenv("LLM_DOWN") in (provider.name, "all"):
+                    raise ForcedDown
                 raw, tokens_in, tokens_out = provider.complete(system, user)
                 result = parse(raw, provider)
             except Unsafe as problem:  # the provider works; its text is just not sendable
