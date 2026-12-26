@@ -56,19 +56,22 @@ class Gemini:
         return {"thinkingLevel": "low" if "pro" in self.model else "minimal"}
 
     def complete(self, system, user, max_tokens=1024):
+        return self._generate({
+            "systemInstruction": {"parts": [{"text": system}]},
+            "contents": [{"role": "user", "parts": [{"text": user}]}],
+            "generationConfig": {
+                "responseMimeType": "application/json",
+                "maxOutputTokens": max_tokens,
+                "thinkingConfig": self._thinking(),
+            },
+        })
+
+    def _generate(self, body):
         response = self.client.post(
             "https://generativelanguage.googleapis.com/v1beta/models/"
             f"{self.model}:generateContent",
             headers={"x-goog-api-key": _key("GEMINI_API_KEY")},  # never in the URL
-            json={
-                "systemInstruction": {"parts": [{"text": system}]},
-                "contents": [{"role": "user", "parts": [{"text": user}]}],
-                "generationConfig": {
-                    "responseMimeType": "application/json",
-                    "maxOutputTokens": max_tokens,
-                    "thinkingConfig": self._thinking(),
-                },
-            },
+            json=body,
         )
         response.raise_for_status()
         data = response.json()

@@ -138,7 +138,7 @@ def test_good_reply_is_sent():
 
 ACTION_FACTS = {"order_id": "ORD-2001", "item": "Power bank", "total_bdt": 1600, "status": "placed",
                 "payment": "card", "refund": "approved_auto", "reason": "status",
-                "address": "House 7", "orders": []}
+                "address": "House 7", "orders": [], "action": "cancel"}
 
 
 @pytest.mark.parametrize("outcome, facts", [

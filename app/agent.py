@@ -1,4 +1,5 @@
 """Orchestration of one incoming event, and the rules used when no LLM is available."""
+import hashlib
 import os
 import re
 import time
@@ -6,10 +7,10 @@ import time
 from psycopg.types.json import Jsonb
 
 from app import audit, db
-from app.actions import decide
+from app.actions import UNHEARD, decide
 from app.policies import current_policy
+from app.spoken_ids import BANGLA_DIGITS, normalise
 
-BANGLA_DIGITS = str.maketrans("০১২৩৪৫৬৭৮৯", "0123456789")
 BANGLISH_WORDS = {"amar", "ami", "taka", "ferot", "korbo", "chai", "ki", "kobe", "er", "ta",
                   "hobe", "ache", "apni", "apnar", "koto", "din", "korte", "kothay", "keno", "na",
                   "dite", "nite", "pathan", "bolen", "kivabe", "ekhon"}
@@ -219,12 +220,35 @@ REPLIES = {
         "so there is nothing to refund.",
         "Order {order_id} cash on delivery, apni ekhono taka den nai, tai refund er kichu nai.",
         "অর্ডার {order_id} ক্যাশ অন ডেলিভারি, আপনি এখনো টাকা দেননি, তাই রিফান্ডের কিছু নেই।"),
+    "voice_not_understood": _t(
+        "Sorry, we could not make out your voice note. Please type your message.",
+        "Dukkhito, apnar voice note ta bujhte pari nai. Message ta likhe pathan.",
+        "দুঃখিত, আপনার ভয়েস নোটটি বোঝা যায়নি। অনুগ্রহ করে বার্তাটি লিখে পাঠান।"),
     "working_on_it": _t("We are working on your message.", "Apnar message niye kaj cholche.",
                         "আপনার বার্তাটি নিয়ে কাজ চলছে।"),
     "answer_from_policy": _t(
         "We can help with order status, cancellation, address change and refunds.",
         "Order status, cancel, thikana change ar refund niye amra help korte pari.",
         "অর্ডারের অবস্থা, বাতিল, ঠিকানা বদল ও রিফান্ডে আমরা সাহায্য করতে পারি।"),
+}
+# voice_confirm_needed: what we heard, and what to type if that is right
+VOICE_CONFIRM = {
+    "cancel": _t(
+        "We heard: cancel order {order_id}. We do not change orders from a voice note, so nothing "
+        "has changed. To confirm, please type: cancel {order_id}",
+        "Amra shunlam: order {order_id} cancel. Voice note theke order change kora hoy na, tai "
+        "kichu change hoy nai. Confirm korte likhe pathan: cancel {order_id}",
+        "আমরা শুনেছি: অর্ডার {order_id} বাতিল। ভয়েস নোট থেকে অর্ডার বদলানো হয় না, তাই কিছু বদলায়নি। "
+        "নিশ্চিত করতে লিখে পাঠান: cancel {order_id}"),
+    "address_change": _t(
+        "We heard: change the delivery address of order {order_id}. We do not change orders from "
+        'a voice note, so nothing has changed. To confirm, please type "{order_id} address:" '
+        "and then the full new address.",
+        "Amra shunlam: order {order_id} er thikana change. Voice note theke order change kora "
+        'hoy na, tai kichu change hoy nai. Confirm korte likhe pathan "{order_id} address:" '
+        "tarpor puro notun thikana.",
+        "আমরা শুনেছি: অর্ডার {order_id} এর ঠিকানা বদল। ভয়েস নোট থেকে অর্ডার বদলানো হয় না, তাই কিছু "
+        'বদলায়নি। নিশ্চিত করতে "{order_id} ঠিকানা:" লিখে তারপর সম্পূর্ণ নতুন ঠিকানা পাঠান।'),
 }
 _OFFERS_A_PERSON = {
     "order_not_found", "no_orders", "cancel_not_allowed", "address_not_allowed",
@@ -254,7 +278,8 @@ def _return_parts(facts):
 
 
 def template_reply(outcome, facts, language):
-    parts = [REPLIES[outcome]]
+    by_action = outcome == "voice_confirm_needed"
+    parts = [VOICE_CONFIRM[facts["action"]] if by_action else REPLIES[outcome]]
     if outcome == "answer_from_policy" and facts.get("intent") == "return_question":
         parts = _return_parts(facts) or parts
     if outcome in ("cancel_not_allowed", "address_not_allowed"):
@@ -289,6 +314,9 @@ POLL_S = 0.05
 PROCESSING_WAIT_S = 5.0
 EARLIER_WAIT_S = 20.0  # for an earlier message that is here but not decided yet
 STUCK_AFTER_S = 30  # an unfinished event this old was left by a request that died
+VOICE_STUCK_AFTER_S = 60  # a voice note may also wait for both speech providers
+MIN_TRANSCRIPT_CHARS = 5  # "human" and "মানুষ" pass; the noise heard in silence mostly does not
+MAX_TRANSCRIPT_CHARS = 2000  # the same limit as typed text
 
 
 class EventIdReused(Exception):
@@ -299,13 +327,15 @@ class StillProcessing(Exception):
     """A copy of an event that is not answered yet. The sender should try again."""
 
 
-def handle_event(llm, tenant, phone, event_id, seq, sent_at, text):
+def handle_event(llm, tenant, phone, event_id, seq, sent_at, text, audio=None, speech=None):
     """Act on one event at most once, and return the response for it.
 
+    `audio` is (bytes, mime type) of a voice note and `speech` turns it into text.
     Safe to repeat: the decision commits together with the event leaving 'received'.
     """
     started = time.monotonic()
-    event, ours = _store_event(tenant, phone, event_id, seq, sent_at, text)
+    audio_sha256 = hashlib.sha256(audio[0]).hexdigest() if audio else None
+    event, ours = _store_event(tenant, phone, event_id, seq, sent_at, text, audio_sha256)
     if event["from_phone"] != phone:
         raise EventIdReused(event_id)
     # a retry is answered from what was stored first, not from what it carries now
@@ -315,7 +345,15 @@ def handle_event(llm, tenant, phone, event_id, seq, sent_at, text):
         return _answer_duplicate(tenant, event_id, text, started, copy)
 
     # read the message before any lock, holding no connection
-    reading = llm.extract(text, tenant=tenant, event_id=event_id)
+    voice = event["audio_sha256"] is not None
+    message, understood = text, True
+    if voice:  # its transcript is the message, after whatever was typed with it
+        heard = event["transcript"]
+        if heard is None:
+            heard = _transcribe(speech, event, audio)
+        understood = len(re.sub(r"[\s.,!?।'\"…\-]", "", heard)) >= MIN_TRANSCRIPT_CHARS
+        message = "\n".join(filter(None, (text, heard)))
+    reading = llm.extract(message, tenant=tenant, event_id=event_id) if understood else None
 
     waiting_since = time.monotonic()
     gap_wait = float(os.getenv("GAP_WAIT_S") or 2)
@@ -333,23 +371,46 @@ def handle_event(llm, tenant, phone, event_id, seq, sent_at, text):
                 wait = EARLIER_WAIT_S if earlier_is_here else gap_wait
             if time.monotonic() - waiting_since >= wait:
                 response, facts, policy = _decide(
-                    conn, tenant, phone, event_id, seq, last_seq, sent_at, text, reading)
+                    conn, tenant, phone, event_id, seq, last_seq, sent_at, message, reading, voice)
                 break
         time.sleep(POLL_S)  # an earlier message may still be on its way
 
     if state != "received":
-        return _answer_duplicate(tenant, event_id, text, started, copy)
+        return _answer_duplicate(tenant, event_id, message, started, copy)
 
     # no lock is held while the reply is written
     reply, replied_by = llm.write_reply(
-        reading.language, response["outcome"], facts, policy["body"] if policy else "",
-        text, tenant=tenant, event_id=event_id, rules=policy["rules"] if policy else None,
+        response["language"], response["outcome"], facts, policy["body"] if policy else "",
+        message, tenant=tenant, event_id=event_id, rules=policy["rules"] if policy else None,
     )
     response |= {"reply": reply, "replied_by": replied_by, "latency_ms": _ms_since(started)}
     with db.connection() as conn:
         saved = _finish(conn, response, facts)
     # if this took so long that recovery answered first, that answer stands
-    return response if saved else _answer_duplicate(tenant, event_id, text, started, copy)
+    return response if saved else _answer_duplicate(tenant, event_id, message, started, copy)
+
+
+def _transcribe(speech, event, audio):
+    """What the voice note says, order numbers normalised, stored on the event and audited.
+
+    "" if nothing heard it, or if a retry brought other audio than the event was stored with.
+    """
+    tenant, event_id, sha256 = event["tenant"], event["event_id"], event["audio_sha256"]
+    if not (audio and hashlib.sha256(audio[0]).hexdigest() == sha256):
+        return ""
+    result = speech.transcribe(*audio, tenant=tenant, event_id=event_id)
+    raw, model = result or (None, None)
+    heard = normalise((raw or "").replace("\x00", ""))[:MAX_TRANSCRIPT_CHARS]
+    with db.connection() as conn:
+        audit.record(
+            conn, tenant, f"stt:{model}" if model else "system", "transcription",
+            inputs={"audio_sha256": sha256, "audio_bytes": len(audio[0])},
+            outputs={"raw": raw, "normalised": heard}, event_id=event_id,
+        )
+        if result:  # after a failure the column stays empty, so a retry can try again
+            conn.execute("UPDATE events SET transcript = %s WHERE tenant = %s AND event_id = %s",
+                         (heard, tenant, event_id))
+    return heard
 
 
 def _finish(conn, response, facts):
@@ -394,28 +455,30 @@ def _ms_since(started):
     return round((time.monotonic() - started) * 1000)
 
 
-def _store_event(tenant, phone, event_id, seq, sent_at, text):
+def _store_event(tenant, phone, event_id, seq, sent_at, text, audio_sha256=None):
     """The event as first stored, and whether this request is the one to handle it.
 
     It is if the event is new, or if it was stored long ago and never decided.
     """
     with db.connection() as conn:
         event = conn.execute(
-            "INSERT INTO events (tenant, event_id, from_phone, seq, sent_at, text)"
-            " VALUES (%s, %s, %s, %s, %s, %s) ON CONFLICT DO NOTHING RETURNING *",
-            (tenant, event_id, phone, seq, sent_at, text),
+            "INSERT INTO events (tenant, event_id, from_phone, seq, sent_at, text, audio_sha256)"
+            " VALUES (%s, %s, %s, %s, %s, %s, %s) ON CONFLICT DO NOTHING RETURNING *",
+            (tenant, event_id, phone, seq, sent_at, text, audio_sha256),
         ).fetchone()
         if event:
             audit.record(
                 conn, tenant, "system", "event_received",
-                inputs={"from": phone, "seq": seq, "sent_at": sent_at.isoformat(), "text": text},
+                inputs={"from": phone, "seq": seq, "sent_at": sent_at.isoformat(), "text": text,
+                        "audio_sha256": audio_sha256},
                 event_id=event_id,
             )
             return event, True
         event = conn.execute(
-            "SELECT *, state = 'received' AND received_at < now() - make_interval(secs => %s)"
-            " AS abandoned FROM events WHERE tenant = %s AND event_id = %s",
-            (STUCK_AFTER_S, tenant, event_id),
+            "SELECT *, state = 'received' AND received_at < now() - make_interval(secs =>"
+            " CASE WHEN audio_sha256 IS NULL THEN %s ELSE %s END) AS abandoned"
+            " FROM events WHERE tenant = %s AND event_id = %s",
+            (STUCK_AFTER_S, VOICE_STUCK_AFTER_S, tenant, event_id),
         ).fetchone()
         return event, event["abandoned"]
 
@@ -440,15 +503,23 @@ def _earlier_undecided(conn, tenant, phone, last_seq, seq):
     ).fetchone() is not None
 
 
-def _decide(conn, tenant, phone, event_id, seq, last_seq, sent_at, text, reading):
-    """Decide and record it, on the transaction that holds the conversation."""
-    # a number the customer wrote is never dropped, or another order could be acted on
-    order_id = reading.order_id or next(iter(order_ids(text)), None)
-    audit.record(conn, tenant, reading.source, "extraction", inputs={"text": text},
-                 outputs=reading.model_dump(), event_id=event_id)
+def _decide(conn, tenant, phone, event_id, seq, last_seq, sent_at, message, reading, voice):
+    """Decide and record it, on the transaction that holds the conversation.
+
+    `reading` is None for a voice note that could not be made out.
+    """
+    if reading:
+        intent, language, new_address = reading.intent, reading.language, reading.new_address
+        # a number the customer gave is never dropped, or another order could be acted on
+        order_id = reading.order_id or next(iter(order_ids(message)), None)
+        audit.record(conn, tenant, reading.source, "extraction", inputs={"text": message},
+                     outputs=reading.model_dump(), event_id=event_id)
+    else:
+        intent, language, new_address = UNHEARD, detect_language(message), None
+        order_id = None
     stale = seq <= last_seq
-    decision = decide(conn, tenant, phone, reading.intent, order_id, reading.new_address,
-                      sent_at, stale, event_id)
+    decision = decide(conn, tenant, phone, intent, order_id, new_address,
+                      sent_at, stale, event_id, voice)
     policy = current_policy(tenant, sent_at, conn)
 
     # what this event created, plus an earlier action the decision points back to
@@ -458,7 +529,7 @@ def _decide(conn, tenant, phone, event_id, seq, last_seq, sent_at, text, reading
         (tenant, phone, event_id, decision.action["id"] if decision.action else None),
     ).fetchall()
     response = {
-        "event_id": event_id, "tenant": tenant, "reply": None, "language": reading.language,
+        "event_id": event_id, "tenant": tenant, "reply": None, "language": language,
         "outcome": decision.outcome, "actions": actions,
         "policy_version": decision.policy_version, "duplicate": False, "stale": stale,
     }

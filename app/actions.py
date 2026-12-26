@@ -12,6 +12,9 @@ PAID_ONLINE = {"card", "bKash"}
 CHANGES = {"cancel", "address_change", "refund_request"}
 ON_THE_WAY = {"placed", "packed", "shipped"}
 NEEDS_ORDER = CHANGES | {"order_status"}
+# a voice note may be misheard, so these have to be typed; a refund request goes to a person anyway
+TYPE_TO_CONFIRM = {"cancel", "address_change"}
+UNHEARD = "voice_not_understood"  # the intent and the outcome of a voice note we could not make out
 # "open" is a handover no person has closed
 UNFINISHED = ("pending_approval", "approved", "approved_auto", "sending", "retry_wait",
               "unknown", "stuck", "open")
@@ -19,7 +22,7 @@ OUTCOMES = (
     "order_status", "order_not_found", "ask_which_order", "no_orders", "cancelled",
     "cancel_not_allowed", "address_changed", "ask_address", "address_not_allowed",
     "refund_pending_approval", "refund_already_requested", "nothing_paid", "handed_over",
-    "stale_not_acted", "answer_from_policy",
+    "stale_not_acted", "answer_from_policy", "voice_confirm_needed", UNHEARD,
 )
 
 
@@ -40,10 +43,11 @@ class _Request:
     event_id: str
     version: int | None
     rules: dict
+    voice: bool
 
 
-def decide(conn, tenant, phone, intent, order_id, new_address, now, stale, event_id):
-    """Act on one event. `now` is the event's sent_at.
+def decide(conn, tenant, phone, intent, order_id, new_address, now, stale, event_id, voice=False):
+    """Act on one event. `now` is the event's sent_at, `voice` says it was a voice note.
 
     The caller commits, so the change, its actions and the audit row land together.
     """
@@ -51,7 +55,7 @@ def decide(conn, tenant, phone, intent, order_id, new_address, now, stale, event
     request = _Request(
         conn, tenant, normalise_phone(phone), event_id,
         policy["version"] if policy else None,
-        (policy and policy["rules"]) or {},
+        (policy and policy["rules"]) or {}, voice,
     )
     decision = _decide(request, intent, order_id, new_address, now, stale)
     decision.policy_version = request.version
@@ -61,7 +65,7 @@ def decide(conn, tenant, phone, intent, order_id, new_address, now, stale, event
         conn, tenant, "system", "decision",
         inputs={
             "phone": phone, "intent": intent, "order_id": order_id,
-            "new_address": new_address, "now": now.isoformat(), "stale": stale,
+            "new_address": new_address, "now": now.isoformat(), "stale": stale, "voice": voice,
         },
         outputs={
             "outcome": decision.outcome, "facts": decision.facts,
@@ -73,6 +77,8 @@ def decide(conn, tenant, phone, intent, order_id, new_address, now, stale, event
 
 
 def _decide(request, intent, order_id, new_address, now, stale):
+    if intent == UNHEARD:
+        return Decision(UNHEARD)
     if stale and intent in CHANGES:
         return Decision("stale_not_acted")
     if intent == "human":
@@ -95,6 +101,9 @@ def _decide(request, intent, order_id, new_address, now, stale):
         # the same answer whether or not the order exists for someone else
         return Decision("order_not_found", facts={"order_id": order_id})
 
+    if request.voice and intent in TYPE_TO_CONFIRM:
+        return Decision("voice_confirm_needed", order=order,
+                        facts=_facts(order) | {"action": intent})
     if intent == "cancel":
         return _cancel(request, order)
     if intent == "address_change":
