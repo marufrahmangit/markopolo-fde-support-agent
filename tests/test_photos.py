@@ -47,6 +47,7 @@ def client(database, monkeypatch):
     monkeypatch.setattr(llm, "default", llm.LLM([]))  # the keyword rules read
     monkeypatch.setenv("GAP_WAIT_S", "0")
     monkeypatch.setenv("APPROVER_TOKEN", "approver-secret")
+    monkeypatch.setenv("PAYMENTS_URL", "http://payments.invalid")  # no test here pays anything
     return TestClient(app)
 
 

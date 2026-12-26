@@ -61,7 +61,7 @@ Tests and evaluation run as in [ci.yml](.github/workflows/ci.yml). Both wipe `TE
 | Bonus: generated attacks | [redteam.py](eval/redteam.py), run by [ci.yml](.github/workflows/ci.yml) with a new seed each time | [redteam_report.md](docs/redteam_report.md) |
 | Bonus: per-brand dashboard with alerts | [metrics.py](app/metrics.py) (numbers and `/dashboard`), [alerts.py](app/alerts.py) (checked every 60 s; optional `ALERT_WEBHOOK_URL`) | [test_metrics.py](tests/test_metrics.py) |
 | Bonus: voice notes (Bangla, Banglish, English) | `audio_base64` and `audio_mime` on `POST /webhook`; [speech.py](app/speech.py) (Groq Whisper, then Gemini), [spoken_ids.py](app/spoken_ids.py) (spoken order numbers); cancel and address change need a typed confirmation ([actions.py](app/actions.py)); [send_voice.py](eval/send_voice.py) posts a file | [test_voice.py](tests/test_voice.py), [voice_check.md](docs/voice_check.md) (real recordings, before and after) |
-| Bonus: damage photo check | `image_base64` and `image_mime` on `POST /webhook`; [vision.py](app/vision.py) (Gemini, advice only); linking to a refund in `_photo_message` in [actions.py](app/actions.py); shown on `/approve` ([approvals.py](app/approvals.py)); [send_photo.py](eval/send_photo.py) posts a file | [test_photos.py](tests/test_photos.py) (fake model); [photo_check.md](docs/photo_check.md) (live check not done yet) |
+| Bonus: damage photo check | `image_base64` and `image_mime` on `POST /webhook`; [vision.py](app/vision.py) (Gemini, advice only); linking to a refund in `_photo_message` in [actions.py](app/actions.py); shown on `/approve` ([approvals.py](app/approvals.py)); [send_photo.py](eval/send_photo.py) posts a file | [test_photos.py](tests/test_photos.py) (fake model); [photo_check.md](docs/photo_check.md) (three photos with the real model) |
 
 ### Production requirements
 
@@ -116,15 +116,15 @@ Tests and evaluation run as in [ci.yml](.github/workflows/ci.yml). Both wipe `TE
 - Groq's free tier rate-limits (HTTP 429). When both providers fail, keyword rules read the message.
 - Bangla speech-to-text is not reliable. In [voice_check.md](docs/voice_check.md) Whisper first
   read 2003 as 2603, wrote Banglish speech in Urdu script, and heard "ORD" as "over the". A prompt
-  and a retry fixed those three files, but the prompt names two of their order numbers. A misread
-  number gives "not found" or "which order?", but one misread into another of the customer's own
-  orders would be answered as that order.
+  and a retry fixed the last two; 2003 is still read as 2603. A misread number gives "not found" or
+  "which order?", but one misread into another of the customer's own orders would be answered as
+  that order.
 - A voice note cannot cancel an order or change an address: the customer has to type it to confirm.
   Audio is sent to Groq or Google to be transcribed; only its hash, size and transcript are stored.
 - Spoken order numbers are rewritten only after a listed prefix and when exactly four digits follow.
 - The AI photo check is advice only: it never approves, rejects or changes a refund. It can be
-  wrong, and it cannot tell a real photo of this order from any other picture. It has not been
-  checked against the real model yet ([photo_check.md](docs/photo_check.md)).
+  wrong, and it cannot tell a real photo of this order from any other picture. It has been tried on
+  three photos only, once each ([photo_check.md](docs/photo_check.md)).
 - One photo per refund; a later one replaces it. A message with a photo does nothing but add to a
   refund claim or ask for a person.
 - Photos are stored in the database with no expiry, and are sent to Google to be checked.
