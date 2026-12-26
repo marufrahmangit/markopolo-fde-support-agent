@@ -224,6 +224,17 @@ REPLIES = {
         "Sorry, we could not make out your voice note. Please type your message.",
         "Dukkhito, apnar voice note ta bujhte pari nai. Message ta likhe pathan.",
         "দুঃখিত, আপনার ভয়েস নোটটি বোঝা যায়নি। অনুগ্রহ করে বার্তাটি লিখে পাঠান।"),
+    "photo_received": _t(
+        "We received your photo; a team member will review your refund.",
+        "Apnar photo peyechi; amader team er ekjon apnar refund ta check korben.",
+        "আমরা আপনার ছবি পেয়েছি; আমাদের দলের একজন আপনার রিফান্ডটি যাচাই করবেন।"),
+    "photo_not_used": _t(
+        "We use photos only for refund claims, so we did not keep this one and did nothing else. "
+        "Please send other requests without a photo.",
+        "Photo shudhu refund claim er jonno nei, tai eta rakha hoy nai, ar kichu kora hoy nai. "
+        "Onno kichu lagle photo chara message pathan.",
+        "ছবি শুধু রিফান্ড দাবির জন্য নেওয়া হয়, তাই এটি রাখা হয়নি এবং আর কিছু করা হয়নি। "
+        "অন্য কিছুর জন্য ছবি ছাড়া বার্তা পাঠান।"),
     "working_on_it": _t("We are working on your message.", "Apnar message niye kaj cholche.",
                         "আপনার বার্তাটি নিয়ে কাজ চলছে।"),
     "answer_from_policy": _t(
@@ -250,6 +261,10 @@ VOICE_CONFIRM = {
         "আমরা শুনেছি: অর্ডার {order_id} এর ঠিকানা বদল। ভয়েস নোট থেকে অর্ডার বদলানো হয় না, তাই কিছু "
         'বদলায়নি। নিশ্চিত করতে "{order_id} ঠিকানা:" লিখে তারপর সম্পূর্ণ নতুন ঠিকানা পাঠান।'),
 }
+# added when a photo came with a cancel or an address change, which is not done from that message
+OTHER_IGNORED = _t("Nothing else was changed; please send other requests without a photo.",
+                   "Ar kichu change kora hoy nai; onno kichu lagle photo chara message pathan.",
+                   "আর কিছু বদলানো হয়নি; অন্য কিছুর জন্য ছবি ছাড়া বার্তা পাঠান।")
 _OFFERS_A_PERSON = {
     "order_not_found", "no_orders", "cancel_not_allowed", "address_not_allowed",
     "refund_already_requested", "stale_not_acted", "answer_from_policy", "nothing_paid",
@@ -286,13 +301,19 @@ def template_reply(outcome, facts, language):
         parts.append(REASONS[facts["reason"]])
     if outcome == "cancelled":
         parts.append(REFUNDS[facts["refund"]])
+    if outcome == "handed_over" and facts.get("photo_received"):
+        parts.append(REPLIES["photo_received"])
+    if outcome == "photo_received" and facts.get("other_ignored"):
+        parts.append(OTHER_IGNORED)
     if outcome == "nothing_paid" and facts.get("status") != "cancelled":
         parts.append(CANCEL_HINT)
     if outcome == "refund_pending_approval" and facts.get("photo_required"):
         parts.append(PHOTO)
     if facts.get("delivery_days"):
         parts.append(DELIVERY)
-    if outcome in _OFFERS_A_PERSON or facts.get("status") == "unknown":
+    # "not confirmed yet" is only said where the status is
+    if outcome in _OFFERS_A_PERSON or (facts.get("status") == "unknown"
+                                       and outcome != "photo_received"):
         parts.append(OFFER)
 
     values = dict(facts) | facts.get("delivery_days", {})
@@ -320,22 +341,26 @@ MAX_TRANSCRIPT_CHARS = 2000  # the same limit as typed text
 
 
 class EventIdReused(Exception):
-    """This event_id already belongs to a message from another phone number."""
+    """This event_id already belongs to another sender's message, or to one with another photo."""
 
 
 class StillProcessing(Exception):
     """A copy of an event that is not answered yet. The sender should try again."""
 
 
-def handle_event(llm, tenant, phone, event_id, seq, sent_at, text, audio=None, speech=None):
+def handle_event(llm, tenant, phone, event_id, seq, sent_at, text, audio=None, speech=None,
+                 image=None, eyes=None):
     """Act on one event at most once, and return the response for it.
 
     `audio` is (bytes, mime type) of a voice note and `speech` turns it into text.
+    `image` is (bytes, mime type) of a damage photo and `eyes` says what it shows.
     Safe to repeat: the decision commits together with the event leaving 'received'.
     """
     started = time.monotonic()
     audio_sha256 = hashlib.sha256(audio[0]).hexdigest() if audio else None
-    event, ours = _store_event(tenant, phone, event_id, seq, sent_at, text, audio_sha256)
+    image_sha256 = hashlib.sha256(image[0]).hexdigest() if image else None
+    event, ours = _store_event(tenant, phone, event_id, seq, sent_at, text, audio_sha256,
+                               image_sha256)
     if event["from_phone"] != phone:
         raise EventIdReused(event_id)
     # a retry is answered from what was stored first, not from what it carries now
@@ -343,6 +368,8 @@ def handle_event(llm, tenant, phone, event_id, seq, sent_at, text, audio=None, s
     copy = "abandoned" in event  # this request did not store the event
     if not ours:  # the message is not read again
         return _answer_duplicate(tenant, event_id, text, started, copy)
+    if image_sha256 != event["image_sha256"]:  # an undecided event retried with another photo
+        raise EventIdReused(event_id)
 
     # read the message before any lock, holding no connection
     voice = event["audio_sha256"] is not None
@@ -353,7 +380,9 @@ def handle_event(llm, tenant, phone, event_id, seq, sent_at, text, audio=None, s
             heard = _transcribe(speech, event, audio)
         understood = len(re.sub(r"[\s.,!?।'\"…\-]", "", heard)) >= MIN_TRANSCRIPT_CHARS
         message = "\n".join(filter(None, (text, heard)))
-    reading = llm.extract(message, tenant=tenant, event_id=event_id) if understood else None
+    reading = None
+    if understood and (message or not image):  # a photo alone has no words to read
+        reading = llm.extract(message, tenant=tenant, event_id=event_id)
 
     waiting_since = time.monotonic()
     gap_wait = float(os.getenv("GAP_WAIT_S") or 2)
@@ -370,15 +399,18 @@ def handle_event(llm, tenant, phone, event_id, seq, sent_at, text, audio=None, s
                 earlier_is_here = _earlier_undecided(conn, tenant, phone, last_seq, seq)
                 wait = EARLIER_WAIT_S if earlier_is_here else gap_wait
             if time.monotonic() - waiting_since >= wait:
-                response, facts, policy = _decide(
-                    conn, tenant, phone, event_id, seq, last_seq, sent_at, message, reading, voice)
+                response, facts, policy, photo_for = _decide(
+                    conn, tenant, phone, event_id, seq, last_seq, sent_at, message, reading, voice,
+                    image)
                 break
         time.sleep(POLL_S)  # an earlier message may still be on its way
 
     if state != "received":
         return _answer_duplicate(tenant, event_id, message, started, copy)
 
-    # no lock is held while the reply is written
+    # no lock is held while the photo is looked at and the reply is written
+    if photo_for:
+        eyes.check_attached(tenant, phone, event_id, photo_for, image)
     reply, replied_by = llm.write_reply(
         response["language"], response["outcome"], facts, policy["body"] if policy else "",
         message, tenant=tenant, event_id=event_id, rules=policy["rules"] if policy else None,
@@ -455,22 +487,24 @@ def _ms_since(started):
     return round((time.monotonic() - started) * 1000)
 
 
-def _store_event(tenant, phone, event_id, seq, sent_at, text, audio_sha256=None):
+def _store_event(tenant, phone, event_id, seq, sent_at, text, audio_sha256=None,
+                 image_sha256=None):
     """The event as first stored, and whether this request is the one to handle it.
 
     It is if the event is new, or if it was stored long ago and never decided.
     """
     with db.connection() as conn:
         event = conn.execute(
-            "INSERT INTO events (tenant, event_id, from_phone, seq, sent_at, text, audio_sha256)"
-            " VALUES (%s, %s, %s, %s, %s, %s, %s) ON CONFLICT DO NOTHING RETURNING *",
-            (tenant, event_id, phone, seq, sent_at, text, audio_sha256),
+            "INSERT INTO events (tenant, event_id, from_phone, seq, sent_at, text, audio_sha256,"
+            " image_sha256) VALUES (%s, %s, %s, %s, %s, %s, %s, %s)"
+            " ON CONFLICT DO NOTHING RETURNING *",
+            (tenant, event_id, phone, seq, sent_at, text, audio_sha256, image_sha256),
         ).fetchone()
         if event:
             audit.record(
                 conn, tenant, "system", "event_received",
                 inputs={"from": phone, "seq": seq, "sent_at": sent_at.isoformat(), "text": text,
-                        "audio_sha256": audio_sha256},
+                        "audio_sha256": audio_sha256, "image_sha256": image_sha256},
                 event_id=event_id,
             )
             return event, True
@@ -503,10 +537,10 @@ def _earlier_undecided(conn, tenant, phone, last_seq, seq):
     ).fetchone() is not None
 
 
-def _decide(conn, tenant, phone, event_id, seq, last_seq, sent_at, message, reading, voice):
+def _decide(conn, tenant, phone, event_id, seq, last_seq, sent_at, message, reading, voice, image):
     """Decide and record it, on the transaction that holds the conversation.
 
-    `reading` is None for a voice note that could not be made out.
+    `reading` is None for a voice note that could not be made out, and for a photo without words.
     """
     if reading:
         intent, language, new_address = reading.intent, reading.language, reading.new_address
@@ -514,12 +548,15 @@ def _decide(conn, tenant, phone, event_id, seq, last_seq, sent_at, message, read
         order_id = reading.order_id or next(iter(order_ids(message)), None)
         audit.record(conn, tenant, reading.source, "extraction", inputs={"text": message},
                      outputs=reading.model_dump(), event_id=event_id)
+    elif image and not message and not voice:
+        intent, language, new_address = "other", _last_language(conn, tenant, phone), None
+        order_id = None
     else:
         intent, language, new_address = UNHEARD, detect_language(message), None
         order_id = None
     stale = seq <= last_seq
     decision = decide(conn, tenant, phone, intent, order_id, new_address,
-                      sent_at, stale, event_id, voice)
+                      sent_at, stale, event_id, voice, image)
     policy = current_policy(tenant, sent_at, conn)
 
     # what this event created, plus an earlier action the decision points back to
@@ -543,7 +580,16 @@ def _decide(conn, tenant, phone, event_id, seq, last_seq, sent_at, message, read
         " WHERE tenant = %s AND phone = %s",
         (seq, tenant, phone),
     )
-    return response, decision.facts, policy
+    return response, decision.facts, policy, decision.photo_for
+
+
+def _last_language(conn, tenant, phone):
+    """The language this customer was last answered in, for a photo that says nothing."""
+    last = conn.execute(
+        "SELECT reply->>'language' AS language FROM events WHERE tenant = %s AND from_phone = %s"
+        " AND state = 'done' ORDER BY seq DESC, received_at DESC LIMIT 1", (tenant, phone),
+    ).fetchone()
+    return last["language"] if last else "en"
 
 
 def _answer_duplicate(tenant, event_id, text, started, copy):

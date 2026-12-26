@@ -12,7 +12,9 @@ from fastapi import APIRouter, Depends, FastAPI, HTTPException
 from fastapi.responses import HTMLResponse
 from pydantic import AwareDatetime, BaseModel, Field, StringConstraints, model_validator
 
-from app import actions, agent, alerts, approvals, audit, db, llm, metrics, policies, refunds, speech
+from app import (
+    actions, agent, alerts, approvals, audit, db, llm, metrics, policies, refunds, speech, vision,
+)
 from app.orders import TENANTS, normalise_phone
 
 WORKER_EVERY_S = 1
@@ -65,11 +67,14 @@ class Event(BaseModel):
     # a voice note, sent in the body; never a URL, so that we fetch nothing
     audio_base64: str | None = None
     audio_mime: str | None = None
+    # a damage photo for a refund claim, sent the same way
+    image_base64: str | None = None
+    image_mime: str | None = None
 
     @model_validator(mode="after")
     def something_to_read(self):
-        if self.text is None and self.audio_base64 is None:
-            raise ValueError("text or audio_base64 is required")
+        if self.text is None and self.audio_base64 is None and self.image_base64 is None:
+            raise ValueError("text, audio_base64 or image_base64 is required")
         return self
 
 
@@ -132,18 +137,21 @@ def webhook(event: Event):  # not async: it waits on locks and on the LLM
     phone = normalise_phone(event.sender)
     if phone is None:
         raise HTTPException(400, "invalid phone number")
-    audio = None
-    if event.audio_base64 is not None or event.audio_mime is not None:
-        try:
+    audio = image = None
+    try:
+        if event.audio_base64 is not None or event.audio_mime is not None:
             audio = speech.decode(event.audio_base64, event.audio_mime)
-        except ValueError as problem:
-            raise HTTPException(400, str(problem)) from None
+        if event.image_base64 is not None or event.image_mime is not None:
+            image = vision.decode(event.image_base64, event.image_mime)
+    except ValueError as problem:
+        raise HTTPException(400, str(problem)) from None
     try:
         return agent.handle_event(llm.default, event.tenant, phone, event.event_id, event.seq,
-                                  event.sent_at, event.text or "", audio, speech.default)
+                                  event.sent_at, event.text or "", audio, speech.default,
+                                  image, vision.default)
     except agent.EventIdReused:
         # never hand one customer's stored reply to another number
-        raise HTTPException(409, "event_id already used by another sender") from None
+        raise HTTPException(409, "event_id already used for another message") from None
     except agent.StillProcessing:
         raise HTTPException(503, "this event is still being processed",
                             headers={"Retry-After": "5"}) from None

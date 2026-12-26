@@ -63,6 +63,8 @@ ALTER TABLE events ADD COLUMN IF NOT EXISTS decided_at timestamptz;
 -- a voice note: the hash of its audio and what was heard. The audio itself is never stored.
 ALTER TABLE events ADD COLUMN IF NOT EXISTS audio_sha256 text;
 ALTER TABLE events ADD COLUMN IF NOT EXISTS transcript text;
+-- the hash of a photo sent with the message. The photo is stored only with a refund, in photos.
+ALTER TABLE events ADD COLUMN IF NOT EXISTS image_sha256 text;
 CREATE INDEX IF NOT EXISTS events_conversation ON events (tenant, from_phone, seq);
 CREATE INDEX IF NOT EXISTS events_processing ON events (decided_at) WHERE state = 'processing';
 
@@ -102,6 +104,16 @@ CREATE UNIQUE INDEX IF NOT EXISTS one_live_refund_per_order ON actions (tenant, 
 CREATE UNIQUE INDEX IF NOT EXISTS one_open_handover_per_customer ON actions (tenant, phone)
     WHERE kind = 'handover' AND state = 'open';
 
+-- the damage photo of a refund claim: one per refund, the last one sent wins
+CREATE TABLE IF NOT EXISTS photos (
+    action_id bigint PRIMARY KEY REFERENCES actions (id),
+    tenant text NOT NULL,
+    mime text NOT NULL,
+    bytes bytea NOT NULL,
+    sha256 text NOT NULL,
+    created_at timestamptz NOT NULL DEFAULT now()
+);
+
 CREATE TABLE IF NOT EXISTS llm_calls (
     id bigserial PRIMARY KEY,
     at timestamptz NOT NULL DEFAULT now(),
@@ -117,14 +129,16 @@ CREATE TABLE IF NOT EXISTS llm_calls (
     output_tokens int NOT NULL DEFAULT 0,
     cost_usd numeric(12, 8) NOT NULL DEFAULT 0
 );
--- once: the first version of this check did not allow 'transcribe'
+-- once: earlier versions of this check did not allow 'transcribe' or 'vision'
 DO $$
 BEGIN
     IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'llm_calls_purposes'
-                   AND conrelid = 'llm_calls'::regclass) THEN
+                   AND conrelid = 'llm_calls'::regclass
+                   AND pg_get_constraintdef(oid) LIKE '%vision%') THEN
         ALTER TABLE llm_calls DROP CONSTRAINT IF EXISTS llm_calls_purpose_check;
+        ALTER TABLE llm_calls DROP CONSTRAINT IF EXISTS llm_calls_purposes;
         ALTER TABLE llm_calls ADD CONSTRAINT llm_calls_purposes
-            CHECK (purpose IN ('extract', 'reply', 'transcribe'));
+            CHECK (purpose IN ('extract', 'reply', 'transcribe', 'vision'));
     END IF;
 END
 $$;

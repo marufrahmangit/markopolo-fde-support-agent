@@ -60,7 +60,8 @@ Tests and evaluation run as in [ci.yml](.github/workflows/ci.yml). Both wipe `TE
 | 8. Proof: 25+ cases, pass rate, cost, latency, failures | [cases.yaml](eval/cases.yaml), [run.py](eval/run.py) | [eval_report.md](docs/eval_report.md) |
 | Bonus: generated attacks | [redteam.py](eval/redteam.py), run by [ci.yml](.github/workflows/ci.yml) with a new seed each time | [redteam_report.md](docs/redteam_report.md) |
 | Bonus: per-brand dashboard with alerts | [metrics.py](app/metrics.py) (numbers and `/dashboard`), [alerts.py](app/alerts.py) (checked every 60 s; optional `ALERT_WEBHOOK_URL`) | [test_metrics.py](tests/test_metrics.py) |
-| Bonus: voice notes (Bangla, Banglish, English) | `audio_base64` and `audio_mime` on `POST /webhook`; [speech.py](app/speech.py) (Groq Whisper, then Gemini), [spoken_ids.py](app/spoken_ids.py) (spoken order numbers); cancel and address change need a typed confirmation ([actions.py](app/actions.py)); [send_voice.py](eval/send_voice.py) posts a file | [test_voice.py](tests/test_voice.py), [voice_check.md](docs/voice_check.md) (real recordings, misreads included) |
+| Bonus: voice notes (Bangla, Banglish, English) | `audio_base64` and `audio_mime` on `POST /webhook`; [speech.py](app/speech.py) (Groq Whisper, then Gemini), [spoken_ids.py](app/spoken_ids.py) (spoken order numbers); cancel and address change need a typed confirmation ([actions.py](app/actions.py)); [send_voice.py](eval/send_voice.py) posts a file | [test_voice.py](tests/test_voice.py), [voice_check.md](docs/voice_check.md) (real recordings, before and after) |
+| Bonus: damage photo check | `image_base64` and `image_mime` on `POST /webhook`; [vision.py](app/vision.py) (Gemini, advice only); linking to a refund in `_photo_message` in [actions.py](app/actions.py); shown on `/approve` ([approvals.py](app/approvals.py)); [send_photo.py](eval/send_photo.py) posts a file | [test_photos.py](tests/test_photos.py) (fake model); [photo_check.md](docs/photo_check.md) (live check not done yet) |
 
 ### Production requirements
 
@@ -79,8 +80,8 @@ Tests and evaluation run as in [ci.yml](.github/workflows/ci.yml). Both wipe `TE
 - **The model reads, code decides.** The model returns language, intent, order id and address.
   Code checks each against the message and chooses the action. The model words only policy and
   return answers, and code checks the text before it is sent.
-- **A refund asked for in chat always goes to a person in v1.** The data has no delivery dates and
-  there are no photos to verify. Only refunds that follow an allowed cancellation can be automatic
+- **A refund asked for in chat always goes to a person in v1.** The data has no delivery dates, and
+  a damage photo is only something for that person to look at. Only refunds that follow an allowed cancellation can be automatic
   (up to BDT 2,000).
 - **The policy is the one in effect at the message's `sent_at`**, not at processing time.
 - **A repeated `seq` is treated as possibly out of order** (e07 and e09 both say `seq` 1): the
@@ -113,14 +114,20 @@ Tests and evaluation run as in [ci.yml](.github/workflows/ci.yml). Both wipe `TE
 - Free Render services sleep after 15 minutes; a scheduled workflow pings them. The free instance
   hours do not cover two services all month (see [infra/README.md](infra/README.md)).
 - Groq's free tier rate-limits (HTTP 429). When both providers fail, keyword rules read the message.
-- Bangla speech-to-text is not reliable. In [voice_check.md](docs/voice_check.md) Whisper read 2003
-  as 2603, wrote Banglish speech in Urdu script, and heard "ORD" as "over the". A misread number
-  gives "not found" or "which order?", but one misread into another of the customer's own orders
-  would be answered as that order.
+- Bangla speech-to-text is not reliable. In [voice_check.md](docs/voice_check.md) Whisper first
+  read 2003 as 2603, wrote Banglish speech in Urdu script, and heard "ORD" as "over the". A prompt
+  and a retry fixed those three files, but the prompt names two of their order numbers. A misread
+  number gives "not found" or "which order?", but one misread into another of the customer's own
+  orders would be answered as that order.
 - A voice note cannot cancel an order or change an address: the customer has to type it to confirm.
   Audio is sent to Groq or Google to be transcribed; only its hash, size and transcript are stored.
 - Spoken order numbers are rewritten only after a listed prefix and when exactly four digits follow.
-- Of the bonus tasks the photo check is not built.
+- The AI photo check is advice only: it never approves, rejects or changes a refund. It can be
+  wrong, and it cannot tell a real photo of this order from any other picture. It has not been
+  checked against the real model yet ([photo_check.md](docs/photo_check.md)).
+- One photo per refund; a later one replaces it. A message with a photo does nothing but add to a
+  refund claim or ask for a person.
+- Photos are stored in the database with no expiry, and are sent to Google to be checked.
 - Alerts are checked inside the app, so none is raised while it is down or asleep. A webhook call
   that fails is not retried; the alert still shows on the dashboard.
 
@@ -129,7 +136,7 @@ Tests and evaluation run as in [ci.yml](.github/workflows/ci.yml). Both wipe `TE
 **Tools**
 - **Claude (claude.ai, Claude Opus 5.5):** planning, reviewing every step against the brief, writing the prompts for Claude Code, the postmortem and the Part B documents.
 - **Claude Code:** wrote the code, with Sonnet 5.6 for most steps and Opus 5.6 for the refund worker, approvals and crash recovery.
-- **Gemini 3.1 Flash-Lite and Groq `openai/gpt-oss-20b`:** inside the running service, to read messages and word policy answers. Voice notes are transcribed by Groq `whisper-large-v3`, or by Gemini if that fails.
+- **Gemini 3.1 Flash-Lite and Groq `openai/gpt-oss-20b`:** inside the running service, to read messages and word policy answers. Voice notes are transcribed by Groq `whisper-large-v3`, or by Gemini if that fails. Gemini looks at damage photos, for the approver only.
 
 I reviewed every step before moving on. These are the places where an AI got it wrong, and how each was caught.
 

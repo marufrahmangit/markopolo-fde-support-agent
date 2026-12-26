@@ -3,8 +3,8 @@
 Three recordings posted with `eval/send_voice.py` on 26 Dec 2026. The recordings are not in the
 repository.
 
-None of them gave the expected result through a correctly read order number. Nothing was tuned to
-these files.
+**Before:** none of them gave the expected result through a correctly read order number.
+**After** two changes to the Whisper call (below), all three did, in one local run each.
 
 | File | Brand and phone | Expected |
 |---|---|---|
@@ -12,7 +12,38 @@ these files.
 | banglish_status.mp3 | aurora +8801711000001 | ORD-2001 status |
 | en_cancel.mp3 | bytekart +8801762992312 | ORD-1016 voice_confirm_needed |
 
-## Local app
+## After: Whisper prompt and script retry
+
+The two changes, both in `app/speech.py`:
+
+1. Whisper gets a prompt: "Customer support voice note in Bangla, Banglish or English about an order
+   number like ORD-2003, ORD-1016."
+2. A transcript mostly in Arabic or Urdu script is asked for once more with `language="bn"`.
+
+**Read these results with care.** The prompt names ORD-2003 and ORD-1016, which are the right
+answers for two of the three files. So this run does not show that other numbers are heard better,
+and the prompt could pull a different number towards one of these two. Nothing else was tuned.
+
+Local app, 26 Dec 2026. All three were transcribed by Groq `whisper-large-v3`, the transcript was
+the same before and after normalising, and Groq `openai/gpt-oss-20b` read it (Gemini's free quota
+was used up).
+
+| File | Before: transcript | Before: outcome | After: transcript | After: outcome |
+|---|---|---|---|---|
+| bn_status.mp3 | `আমার order ORD-2603 কব এজবে ?` | `order_not_found` | `আমার order ORD-2003 কব এজ্বে?` | `order_status` |
+| banglish_status.mp3 | `ہمارا اوڈر اوارڈی 2001 ہے اسٹیٹس کی` | `order_status`, by luck | `আমার order ORD-2001-R status-key.` | `order_status` |
+| en_cancel.mp3 | `Please cancel order over the 1016.` | `ask_which_order` | `Please cancel order ORD-1016.` | `voice_confirm_needed` |
+
+banglish_status.mp3 was the only one asked for twice. Its transcript is now in Bangla script, so the
+reply is in Bangla, not Banglish:
+
+- bn_status.mp3: অর্ডার ORD-2003 (Honey 500g, BDT 1300): অর্ডার নেওয়া হয়েছে। ডেলিভারিতে ঢাকায় 2-3 দিন, ঢাকার বাইরে 4-6 দিন লাগে।
+- banglish_status.mp3: অর্ডার ORD-2001 (Jamdani saree, BDT 6800): ডেলিভারি হয়েছে।
+- en_cancel.mp3: We heard: cancel order ORD-1016. We do not change orders from a voice note, so nothing has changed. To confirm, please type: cancel ORD-1016
+
+The live app has not been checked since these changes.
+
+## Before: local app
 
 All three were transcribed by Groq `whisper-large-v3`.
 
@@ -44,7 +75,7 @@ only because this phone has one order at this brand. The reply came out in Engli
 
 "ORD" was heard as "over the". Nothing was cancelled.
 
-## Live app
+## Before: live app
 
 https://fde-support-app.onrender.com, commit `2325c95`, after the release. All three were again
 transcribed by Groq `whisper-large-v3`, and the raw transcript, normalised transcript, outcome and
@@ -56,7 +87,7 @@ reply were the same as locally, character for character.
 | banglish_status.mp3 | `ہمارا اوڈر اوارڈی 2001 ہے اسٹیٹس کی` | `order_status` | Order ORD-2001 (Jamdani saree, BDT 6800): delivered. |
 | en_cancel.mp3 | `Please cancel order over the 1016.` | `ask_which_order` | Which order do you mean? Please send the order number: ORD-1016 (27-inch monitor, placed), ORD-1052 (Wireless earbuds, delivered) |
 
-## Gemini, the fallback, on its own
+## Before: Gemini, the fallback, on its own
 
 The same files given to `gemini-3.1-flash-lite` directly, outside the app.
 

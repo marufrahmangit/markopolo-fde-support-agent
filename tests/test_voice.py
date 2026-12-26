@@ -295,6 +295,27 @@ def test_groq_request_and_price(monkeypatch):
     assert str(seen[0].url).endswith("/openai/v1/audio/transcriptions")
     assert b'name="file"; filename="voice.ogg"' in body and b"whisper-large-v3" in body
     assert b'name="language"' not in body
+    assert b'name="prompt"' in body and speech.WHISPER_PROMPT.encode() in body
+
+
+@pytest.mark.parametrize("first, requests", [
+    ("\u06c1\u0645\u0627\u0631\u0627 \u0627\u0648\u0688\u0631 2001", 2),  # Urdu script: asked again as Bangla
+    ("where is order \u06c1", 1),  # mostly Latin
+    ("", 1),
+])
+def test_groq_retries_urdu_script_once_in_bangla(monkeypatch, first, requests):
+    monkeypatch.setenv("GROQ_API_KEY", "test-key")
+    seen = []
+
+    def handle(request):
+        seen.append(request.content)
+        return httpx.Response(200, json={"text": first, "duration": 4.0})
+
+    client = httpx.Client(transport=httpx.MockTransport(handle))
+    text, _, _, cost = speech.GroqWhisper(client).transcribe(AUDIO, "audio/ogg")
+    assert (text, len(seen)) == (first, requests)  # still Urdu the second time: not asked a third
+    assert [b'name="language"\r\n\r\nbn' in body for body in seen] == [False, True][:requests]
+    assert cost == pytest.approx(requests * 10 / 3600 * 0.111)
 
 
 def test_gemini_request_and_price(monkeypatch):

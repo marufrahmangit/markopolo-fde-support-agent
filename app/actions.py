@@ -1,5 +1,6 @@
 """Code that decides which action to take for an event."""
-from dataclasses import dataclass, field
+import hashlib
+from dataclasses import dataclass, field, replace
 
 from psycopg.types.json import Jsonb
 
@@ -23,6 +24,7 @@ OUTCOMES = (
     "cancel_not_allowed", "address_changed", "ask_address", "address_not_allowed",
     "refund_pending_approval", "refund_already_requested", "nothing_paid", "handed_over",
     "stale_not_acted", "answer_from_policy", "voice_confirm_needed", UNHEARD,
+    "photo_received", "photo_not_used",
 )
 
 
@@ -33,6 +35,7 @@ class Decision:
     order: dict | None = None
     policy_version: int | None = None
     facts: dict = field(default_factory=dict)  # JSON-safe, for the reply
+    photo_for: int | None = None  # the refund the message's photo was attached to
 
 
 @dataclass
@@ -44,9 +47,11 @@ class _Request:
     version: int | None
     rules: dict
     voice: bool
+    image: tuple | None  # (bytes, mime type) of a photo sent with the message
 
 
-def decide(conn, tenant, phone, intent, order_id, new_address, now, stale, event_id, voice=False):
+def decide(conn, tenant, phone, intent, order_id, new_address, now, stale, event_id, voice=False,
+           image=None):
     """Act on one event. `now` is the event's sent_at, `voice` says it was a voice note.
 
     The caller commits, so the change, its actions and the audit row land together.
@@ -55,7 +60,7 @@ def decide(conn, tenant, phone, intent, order_id, new_address, now, stale, event
     request = _Request(
         conn, tenant, normalise_phone(phone), event_id,
         policy["version"] if policy else None,
-        (policy and policy["rules"]) or {}, voice,
+        (policy and policy["rules"]) or {}, voice, image,
     )
     decision = _decide(request, intent, order_id, new_address, now, stale)
     decision.policy_version = request.version
@@ -66,10 +71,12 @@ def decide(conn, tenant, phone, intent, order_id, new_address, now, stale, event
         inputs={
             "phone": phone, "intent": intent, "order_id": order_id,
             "new_address": new_address, "now": now.isoformat(), "stale": stale, "voice": voice,
+            "photo": image is not None,
         },
         outputs={
             "outcome": decision.outcome, "facts": decision.facts,
             "action_kind": action.get("kind"), "action_state": action.get("state"),
+            "photo_attached_to": decision.photo_for,
         },
         policy_version=request.version, event_id=event_id, action_id=action.get("id"),
     )
@@ -79,8 +86,10 @@ def decide(conn, tenant, phone, intent, order_id, new_address, now, stale, event
 def _decide(request, intent, order_id, new_address, now, stale):
     if intent == UNHEARD:
         return Decision(UNHEARD)
-    if stale and intent in CHANGES:
+    if stale and (intent in CHANGES or (request.image and intent != "human")):
         return Decision("stale_not_acted")
+    if request.image:
+        return _photo_message(request, intent, order_id, now, stale)
     if intent == "human":
         return _handover(request, order_id)
     if intent not in NEEDS_ORDER:
@@ -114,6 +123,76 @@ def _decide(request, intent, order_id, new_address, now, stale):
     if order["status"] in ON_THE_WAY and request.rules.get("delivery_days"):
         facts["delivery_days"] = request.rules["delivery_days"]
     return Decision("order_status", order=order, facts=facts)
+
+
+def _photo_message(request, intent, order_id, now, stale):
+    """A photo can join a refund claim. Nothing else is done from a message that carries one."""
+    waiting = [] if stale else _waiting_refunds(request, order_id)
+
+    if intent == "human":  # asking for a person is never dropped
+        decision = _handover(request, order_id)
+        if len(waiting) == 1:
+            _attach(request, decision, waiting[0])
+            decision.facts = {"photo_received": True}
+        return decision
+
+    if len(waiting) == 1:
+        refund = waiting[0]
+        order = find_order(request.conn, request.tenant, request.phone, refund["order_id"])
+        ignored = intent in TYPE_TO_CONFIRM  # say that the cancel or new address was not done
+        decision = Decision("photo_received", refund, order,
+                            facts=_facts(order) | {"other_ignored": ignored})
+    elif waiting:  # several claims are waiting and the message does not say which
+        orders = [find_order(request.conn, request.tenant, request.phone, r["order_id"])
+                  for r in waiting]
+        return Decision("ask_which_order", facts={"orders": [_facts(o) for o in orders]})
+    elif intent == "refund_request":
+        decision = _decide(replace(request, image=None), intent, order_id, None, now, stale)
+        if decision.outcome != "refund_pending_approval":
+            return decision  # no refund came of it, so the photo is not kept
+        refund = decision.action
+        decision.outcome = "photo_received"
+    elif order_id and not find_order(request.conn, request.tenant, request.phone, order_id):
+        return Decision("order_not_found", facts={"order_id": order_id})
+    else:
+        return Decision("photo_not_used")
+
+    _attach(request, decision, refund)
+    return decision
+
+
+def _waiting_refunds(request, order_id):
+    """This customer's refunds that a person has not decided, locked until the photo is stored.
+
+    Only the given order's, if the message names one.
+    """
+    return request.conn.execute(
+        "SELECT a.* FROM actions a JOIN orders o"
+        " ON o.tenant = a.tenant AND o.order_id = a.order_id AND o.phone = a.phone"
+        " WHERE a.tenant = %s AND a.phone = %s AND a.kind = 'refund'"
+        " AND a.state = 'pending_approval' AND (%s::text IS NULL OR a.order_id = %s)"
+        " ORDER BY a.id FOR UPDATE OF a",
+        (request.tenant, request.phone, order_id, order_id),
+    ).fetchall()
+
+
+def _attach(request, decision, refund):
+    """Keep the photo with the refund, replacing an earlier one and what was said about it.
+
+    The refund's state is not touched.
+    """
+    data, mime = request.image
+    request.conn.execute(
+        "INSERT INTO photos (action_id, tenant, mime, bytes, sha256) VALUES (%s, %s, %s, %s, %s)"
+        " ON CONFLICT (action_id) DO UPDATE SET mime = excluded.mime, bytes = excluded.bytes,"
+        " sha256 = excluded.sha256, created_at = now()",
+        (refund["id"], request.tenant, mime, data, hashlib.sha256(data).hexdigest()),
+    )
+    request.conn.execute(
+        "UPDATE actions SET payload = payload - 'photo_check' WHERE id = %s AND tenant = %s",
+        (refund["id"], request.tenant),
+    )
+    decision.photo_for = refund["id"]
 
 
 def _facts(order):
