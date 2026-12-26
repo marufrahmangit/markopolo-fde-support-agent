@@ -114,7 +114,7 @@ Tests and evaluation run as in [ci.yml](.github/workflows/ci.yml). Both wipe `TE
 - Free Render services sleep after 15 minutes; a scheduled workflow pings them. The free instance
   hours do not cover two services all month (see [infra/README.md](infra/README.md)).
 - Groq free tier allows 100 requests a day; CI and test runs often use it up, so when Gemini also
-  times out, the keyword rules answer (outcome stays correct, see eval case
+  times out, the keyword rules answer (the outcome stayed correct in eval case
   failure-gemini-down-status). Groq as fallback was verified live on 25 Dec (live provider test, llm
   check, live red team). A paid key removes this.
 - Voice: 2 of 3 real recordings read correctly; a misheard order number led to "order not found",
