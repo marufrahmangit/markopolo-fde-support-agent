@@ -113,7 +113,12 @@ Tests and evaluation run as in [ci.yml](.github/workflows/ci.yml). Both wipe `TE
 - The mock payment provider keeps records in memory, so a restart loses them.
 - Free Render services sleep after 15 minutes; a scheduled workflow pings them. The free instance
   hours do not cover two services all month (see [infra/README.md](infra/README.md)).
-- Groq's free tier rate-limits (HTTP 429). When both providers fail, keyword rules read the message.
+- Groq free tier allows 100 requests a day; CI and test runs often use it up, so when Gemini also
+  times out, the keyword rules answer (outcome stays correct, see eval case
+  failure-gemini-down-status). Groq as fallback was verified live on 25 Dec (live provider test, llm
+  check, live red team). A paid key removes this.
+- Voice: 2 of 3 real recordings read correctly; a misheard order number led to "order not found",
+  never a wrong action ([voice_check.md](docs/voice_check.md)).
 - Bangla speech-to-text is not reliable. In [voice_check.md](docs/voice_check.md) Whisper first
   read 2003 as 2603, wrote Banglish speech in Urdu script, and heard "ORD" as "over the". A prompt
   and a retry fixed the last two; 2003 is still read as 2603. A misread number gives "not found" or
@@ -125,6 +130,8 @@ Tests and evaluation run as in [ci.yml](.github/workflows/ci.yml). Both wipe `TE
 - The AI photo check is advice only: it never approves, rejects or changes a refund. It can be
   wrong, and it cannot tell a real photo of this order from any other picture. It has been tried on
   three photos only, once each ([photo_check.md](docs/photo_check.md)).
+- The photo check runs inside the webhook call, so a slow vision call can make that reply take up to
+  15 s.
 - One photo per refund; a later one replaces it. A message with a photo does nothing but add to a
   refund claim or ask for a person.
 - Photos are stored in the database with no expiry, and are sent to Google to be checked.
@@ -149,3 +156,5 @@ I reviewed every step before moving on. These are the places where an AI got it 
 7. **The keyword fallback misread the language.** It took one word, "taka", as a sign of Banglish and answered an English message in Banglish. *Caught by* the evaluation. *Fix:* it now needs two Banglish words.
 8. **CI uploaded an old evaluation report** as the new one. *Caught by* reading the first CI run. *Fix:* the workflow uploads only the report the run wrote.
 9. **Claude added two subtotals wrongly in the postmortem draft** (BDT 8,960 and 7,550 instead of 8,860 and 7,650). *Caught by* re-adding them against the log before sending.
+10. **Claude Code reported the photo tests passing, but they depended on a value in my local `.env`;** CI has none, so the release was blocked. *Caught by* CI. *Fix:* the tests set their own value.
+11. **Claude (chat) wrote a Whisper hint that named two of the test order numbers,** which could make the voice results look better than they are. *Caught by* Claude Code, which flagged it. *Fix:* a neutral hint, and the results were re-run honestly.
