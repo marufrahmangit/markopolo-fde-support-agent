@@ -9,6 +9,7 @@ The model only reads the message; code decides what happens, and money moves at 
 - Approver page: https://fde-support-app.onrender.com/approve (needs the approver token)
 - Operations dashboard: https://fde-support-app.onrender.com/dashboard (needs the admin token;
   the same numbers as JSON from `GET /admin/metrics?window=24h`)
+- Video walkthrough (5 min): https://drive.google.com/file/d/1KjybCKSt-Z-0_0nVJDq-YKLj2w2j2X1Q/view?usp=sharing
 
 The first request after a quiet spell can take up to a minute while the free service wakes.
 The sample events are already in the live database, so sending them again returns the stored
