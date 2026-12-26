@@ -44,6 +44,13 @@ reply is in Bangla, not Banglish:
 - banglish_status.mp3: অর্ডার ORD-2001 (Jamdani saree, BDT 6800): ডেলিভারি হয়েছে।
 - en_cancel.mp3: We heard: cancel order ORD-1016. We do not change orders from a voice note, so nothing has changed. To confirm, please type: cancel ORD-1016
 
+## After: live app
+
+https://fde-support-app.onrender.com, commit `965e81d`, 26 Dec 2026. One file was sent,
+banglish_status.mp3, because it goes through both changes. Its raw and normalised transcript
+(`আমার order ORD-2001-R status-key.`), outcome (`order_status`) and reply were the same as locally.
+The other two files have not been run on the live app since the changes.
+
 ## Before: local app
 
 All three were transcribed by Groq `whisper-large-v3`.
