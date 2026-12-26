@@ -211,6 +211,20 @@ def test_missing_field_and_health(client):
     assert (health["commit"], health["db"]) == ("local", "ok")
 
 
+def test_landing_page(monkeypatch):
+    def no_database(**_):
+        raise AssertionError("the landing page read the database")
+    monkeypatch.setattr(db, "connection", no_database)
+    monkeypatch.setenv("RENDER_GIT_COMMIT", "abc123")
+    response = TestClient(app).get("/")
+    assert response.status_code == 200
+    for path in ("/health", "/approve", "/dashboard", "/docs"):
+        assert f'href="{path}"' in response.text
+    assert "abc123" in response.text and llm.mode() in response.text
+    body = response.text.split("-d '", 1)[1].split("'</code>", 1)[0]
+    assert json.loads(body) == next(e for e in EVENTS if e["event_id"] == "e09")
+
+
 def test_health_with_the_database_down(client, monkeypatch):
     def down(**_):
         raise psycopg.OperationalError("down")

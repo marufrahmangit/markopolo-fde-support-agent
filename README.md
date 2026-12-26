@@ -4,8 +4,8 @@ A webhook that answers customers' order messages in Bangla, English and Banglish
 It looks up, cancels and changes orders, files refund requests and hands over to a person.
 The model only reads the message; code decides what happens, and money moves at most once.
 
-- Live: https://fde-support-app.onrender.com (`/health`; `POST /webhook` takes one line of
-  [events.jsonl](data/events.jsonl))
+- Live: https://fde-support-app.onrender.com/ (start here: links and a curl example)
+- `/health`, and `POST /webhook`, which takes one line of [events.jsonl](data/events.jsonl)
 - Approver page: https://fde-support-app.onrender.com/approve (needs the approver token)
 - Operations dashboard: https://fde-support-app.onrender.com/dashboard (needs the admin token;
   the same numbers as JSON from `GET /admin/metrics?window=24h`)

@@ -1,4 +1,5 @@
 """FastAPI application entry point and HTTP routes."""
+import html
 import logging
 import os
 import re
@@ -8,6 +9,7 @@ from datetime import datetime, timezone
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, FastAPI, HTTPException
+from fastapi.responses import HTMLResponse
 from pydantic import AwareDatetime, BaseModel, Field, StringConstraints
 
 from app import actions, agent, alerts, approvals, audit, db, llm, metrics, policies, refunds
@@ -62,6 +64,45 @@ class Event(BaseModel):
     text: str = Field(max_length=2000, pattern=NO_NUL)
 
 
+def commit():
+    return os.getenv("RENDER_GIT_COMMIT") or "local"
+
+
+# the curl body is line e09 of data/events.jsonl
+LANDING = """<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Support agent</title>
+<style>
+  body {{ font: 16px system-ui, sans-serif; max-width: 960px; margin: 2rem auto; padding: 0 1rem; }}
+  pre {{ overflow-x: auto; border: 1px solid #ccc; padding: .75rem; }}
+</style>
+<h1>Support agent for Aurora, ByteKart and GreenLeaf</h1>
+<p>A webhook that answers customers' order messages in Bangla, English and Banglish.</p>
+<p>Commit: <code>{commit}</code><br>LLM mode: <code>{llm_mode}</code></p>
+<ul>
+  <li><a href="/health">/health</a>: service status</li>
+  <li><a href="/approve">/approve</a>: refund approvals, for approvers</li>
+  <li><a href="/dashboard">/dashboard</a>: operations dashboard, for admins</li>
+  <li><a href="/docs">/docs</a>: API docs, where you can try <code>POST /webhook</code>
+    with a sample event</li>
+</ul>
+<h2>Try it with curl</h2>
+<p>For bash. An event that was already sent gets its stored reply, marked
+  <code>"duplicate": true</code>.</p>
+<pre><code>curl -X POST https://fde-support-app.onrender.com/webhook \\
+  -H "Content-Type: application/json" \\
+  -d '{{"event_id": "e09", "tenant": "greenleaf", "from": "+8801711000001", "seq": 1, "sent_at": "2026-12-21T10:12:00+06:00", "text": "আমার মধুর অর্ডারটা কবে আসবে?"}}'</code></pre>
+</html>
+"""
+
+
+@app.get("/", response_class=HTMLResponse)
+def landing_page():  # no database: it must load even when that is down
+    return LANDING.format(commit=html.escape(commit()), llm_mode=llm.mode())
+
+
 @app.get("/health")
 def health():
     try:
@@ -72,7 +113,7 @@ def health():
         logging.exception("health check cannot reach the database")
         database = "error"
     return {"status": "ok", "llm_mode": llm.mode(),
-            "commit": os.getenv("RENDER_GIT_COMMIT") or "local", "db": database}
+            "commit": commit(), "db": database}
 
 
 @app.post("/webhook")
