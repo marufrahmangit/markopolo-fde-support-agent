@@ -44,6 +44,18 @@ only because this phone has one order at this brand. The reply came out in Engli
 
 "ORD" was heard as "over the". Nothing was cancelled.
 
+## Live app
+
+https://fde-support-app.onrender.com, commit `2325c95`, after the release. All three were again
+transcribed by Groq `whisper-large-v3`, and the raw transcript, normalised transcript, outcome and
+reply were the same as locally, character for character.
+
+| File | Raw and normalised transcript | Outcome | Reply |
+|---|---|---|---|
+| bn_status.mp3 | `আমার order ORD-2603 কব এজবে ?` | `order_not_found` | এই ফোন নম্বরে সেই অর্ডারটি পাওয়া যায়নি। অর্ডার নম্বরটি দেখে নিন। "মানুষ" লিখে পাঠান, আমাদের দলের একজন আপনাকে সাহায্য করবেন। |
+| banglish_status.mp3 | `ہمارا اوڈر اوارڈی 2001 ہے اسٹیٹس کی` | `order_status` | Order ORD-2001 (Jamdani saree, BDT 6800): delivered. |
+| en_cancel.mp3 | `Please cancel order over the 1016.` | `ask_which_order` | Which order do you mean? Please send the order number: ORD-1016 (27-inch monitor, placed), ORD-1052 (Wireless earbuds, delivered) |
+
 ## Gemini, the fallback, on its own
 
 The same files given to `gemini-3.1-flash-lite` directly, outside the app.
